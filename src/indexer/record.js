@@ -39,3 +39,10 @@ export const failedRecord = (prev, pageId, error, now, title) => ({
   title: title || prev?.title || `Page ${pageId}`,
   status: 'failed', error: String(error).slice(0, 300), indexedAt: now,
 });
+
+// Reconcile: page ids that are in the index but no longer found by the CQL search (deleted,
+// trashed or unlabelled). Only call this after the search succeeded, never when it failed.
+export const staleIds = (foundIds, records) => {
+  const found = new Set(foundIds);
+  return records.map((r) => r.pageId).filter((id) => !found.has(id));
+};

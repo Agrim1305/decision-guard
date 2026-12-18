@@ -8,7 +8,7 @@ import { SYNC_KEY, pickDecisions } from '../../../src/check/service.js';
 import { describeSync } from '../../../src/check/freshness.js';
 import { SAMPLE_BANNER } from '../../../src/sample/index.js';
 import { timed } from '../../../src/check/timing.js';
-import { buildRecord, failedRecord, isStale, pageKey, DECISION_LABEL } from '../../../src/indexer/record.js';
+import { buildRecord, failedRecord, staleIds, isStale, pageKey, DECISION_LABEL } from '../../../src/indexer/record.js';
 
 const META_KEY = 'meta:rebuild';
 export const GEN_KEY = 'meta:gen';
@@ -93,9 +93,8 @@ async function rebuildNow() {
   const found = await listDecisionPages();
   const results = { ok: 0, malformed: 0, failed: 0, skipped: 0, removed: 0 };
   for (const p of found) results[await indexPage(p.id, p.version, p.title)]++;
-  const ids = new Set(found.map((p) => p.id));
-  for (const rec of await listRecords()) {
-    if (!ids.has(rec.pageId)) { await kvs.delete(pageKey(rec.pageId)); await bumpGen(); results.removed++; }
+  for (const id of staleIds(found.map((p) => p.id), await listRecords())) {
+    await kvs.delete(pageKey(id)); await bumpGen(); results.removed++;
   }
   await kvs.set(META_KEY, { finishedAt: new Date().toISOString(), found: found.length, results });
   return results;
