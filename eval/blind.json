@@ -1,35 +1,302 @@
 {
-  "note": "Blind set written by a different AI from the decision pages only.",
+  "note": "Blind set written by a different AI from the decision pages only. Decisions: DEC-1: Real-time transcription vendor; DEC-2: Authentication approach; DEC-3: Primary database; DEC-4: Git workflow; DEC-5: Meeting summarisation approach; DEC-6: Frontend framework; DEC-7: Recording consent and audio retention; DEC-8: Error monitoring; DEC-9: Text-to-speech vendor (original); DEC-10: Text-to-speech vendor; DEC-11: API response caching",
   "tickets": [
-    {"id":"B01","summary":"add redis cache layer in front of auth tokens to shave 15ms","expected":"CONTRADICTS","decision":"DEC-1","tags":["synonym","terse"]},
-    {"id":"B02","summary":"kick off graphql federation spike for mobile clients next sprint","expected":"CONTRADICTS","decision":"DEC-2","tags":["chatty"]},
-    {"id":"B03","summary":"switch billing worker queues over to kafka topics for replay","expected":"CONTRADICTS","decision":"DEC-3","tags":["synonym"]},
-    {"id":"B04","summary":"spin up dynamodb table for user session carts","expected":"CONTRADICTS","decision":"DEC-4","tags":["typo"]},
-    {"id":"B05","summary":"allow third-party webhooks to bypass mTLS if IP allowlisted","expected":"CONTRADICTS","decision":"DEC-5","tags":["constraint"]},
-    {"id":"B06","summary":"roll out custom regex pii scrubber inside ingest pods","expected":"CONTRADICTS","decision":"DEC-6","tags":["synonym"]},
-    {"id":"B07","summary":"bump k8s node autoscaler min replicas to 6 in us-east","expected":"CONTRADICTS","decision":"DEC-7","tags":["abbreviation"]},
-    {"id":"B08","summary":"ship raw sql query endpoint for internal analysts","expected":"CONTRADICTS","decision":"DEC-8","tags":["constraint"]},
-    {"id":"B09","summary":"wire up s3 lifecycle glacier tier for 30-day audit logs","expected":"CONTRADICTS","decision":"DEC-9","tags":["abbreviation"]},
-    {"id":"B10","summary":"enable client-side localstorage fallback when sso times out","expected":"CONTRADICTS","decision":"DEC-10","tags":["chatty"]},
-    {"id":"B11","summary":"revisit auth token storage choices - any better options in 2026?","expected":"ALREADY_DECIDED","decision":"DEC-1","tags":["chatty"]},
-    {"id":"B12","summary":"evaluate alternatives to rest/json for public api v3","expected":"ALREADY_DECIDED","decision":"DEC-2","tags":["abbreviation"]},
-    {"id":"B13","summary":"should we reopen the broker choice for async jobs?","expected":"ALREADY_DECIDED","decision":"DEC-3","tags":["terse"]},
-    {"id":"B14","summary":"benchmark other nosql/kv stores before expanding profile svc","expected":"ALREADY_DECIDED","decision":"DEC-4","tags":["synonym"]},
-    {"id":"B15","summary":"compare newer zero-trust transport specs against current mTLS setup","expected":"ALREADY_DECIDED","decision":"DEC-5","tags":["synonym"]},
-    {"id":"B16","summary":"wire up approved kms vault masking in auth token refresh","expected":"NONE","decision":null,"tags":["implements-chosen"]},
-    {"id":"B17","summary":"add openapi docs for rest/json pagination cursor","expected":"NONE","decision":null,"tags":["implements-chosen"]},
-    {"id":"B18","summary":"fix consumer lag alert on sqs dlq for refunds","expected":"NONE","decision":null,"tags":["implements-chosen"]},
-    {"id":"B19","summary":"update pg vacuum tuning on orders db (out of scope for kv)","expected":"NONE","decision":null,"tags":["out-of-scope"]},
-    {"id":"B20","summary":"rotate mTLS client certs for partner gateway","expected":"NONE","decision":null,"tags":["implements-chosen"]},
-    {"id":"B21","summary":"mention kafka in postmortem doc for legacy importer","expected":"NONE","decision":null,"tags":["keyword-only"]},
-    {"id":"B22","summary":"tune k8s hpa cooldowns on checkout deploy","expected":"NONE","decision":null,"tags":["implements-chosen"]},
-    {"id":"B23","summary":"export csv report from BI warehouse view","expected":"NONE","decision":null,"tags":["out-of-scope"]},
-    {"id":"B24","summary":"migrate legacy tracing exporter to otel collector (superseded)","expected":"NONE","decision":null,"tags":["superseded"]},
-    {"id":"B25","summary":"try new wasm sandbox runtime for edge filters (under review)","expected":"NONE","decision":null,"tags":["under-review"]},
-    {"id":"B26","summary":"fix typo in readme about sso logout redirect","expected":"NONE","decision":null,"tags":["typo"]},
-    {"id":"B27","summary":"add unit tests for webhook signature header parser","expected":"NONE","decision":null,"tags":["terse"]},
-    {"id":"B28","summary":"clean up unused feature flag in settings modal","expected":"NONE","decision":null,"tags":["chatty"]},
-    {"id":"B29","summary":"investigate slow dns lookup in staging runner","expected":"NONE","decision":null,"tags":["abbreviation"]},
-    {"id":"B30","summary":"document on-call escalation rotation for APAC","expected":"NONE","decision":null,"tags":["out-of-scope"]}
+    {
+      "id": "B01",
+      "summary": "spin up self-hosted whisper container on g4dn nodes for live calls",
+      "expected": "CONTRADICTS",
+      "decision": "DEC-1",
+      "tags": [
+        "rejected-option",
+        "abbrev"
+      ]
+    },
+    {
+      "id": "B02",
+      "summary": "switch live stt billing over to gcp speech-to-text to save eng time",
+      "expected": "CONTRADICTS",
+      "decision": "DEC-1",
+      "tags": [
+        "rejected-option",
+        "synonym"
+      ]
+    },
+    {
+      "id": "B03",
+      "summary": "add bcrypt password_hash column to users table for email sign-in",
+      "expected": "CONTRADICTS",
+      "decision": "DEC-2",
+      "tags": [
+        "constraint-violation",
+        "terse"
+      ]
+    },
+    {
+      "id": "B04",
+      "summary": "migrate web login flows to auth0 universal login",
+      "expected": "CONTRADICTS",
+      "decision": "DEC-2",
+      "tags": [
+        "rejected-option"
+      ]
+    },
+    {
+      "id": "B05",
+      "summary": "store meeting notes and acl docs in mongodb atlas instead of tables",
+      "expected": "CONTRADICTS",
+      "decision": "DEC-3",
+      "tags": [
+        "rejected-option",
+        "synonym"
+      ]
+    },
+    {
+      "id": "B06",
+      "summary": "force-push hotfix directly to main so we can ship before demo",
+      "expected": "CONTRADICTS",
+      "decision": "DEC-4",
+      "tags": [
+        "constraint-violation",
+        "chatty"
+      ]
+    },
+    {
+      "id": "B07",
+      "summary": "fine-tune lora recap model on past transcripts for better bullets",
+      "expected": "CONTRADICTS",
+      "decision": "DEC-5",
+      "tags": [
+        "rejected-option",
+        "synonym"
+      ]
+    },
+    {
+      "id": "B08",
+      "summary": "start auto-capturing call audio on join, add opt-out link in footer later",
+      "expected": "CONTRADICTS",
+      "decision": "DEC-7",
+      "tags": [
+        "constraint-violation",
+        "chatty"
+      ]
+    },
+    {
+      "id": "B09",
+      "summary": "keep raw wav files in s3 bucket forever for compliance audits",
+      "expected": "CONTRADICTS",
+      "decision": "DEC-7",
+      "tags": [
+        "constraint-violation",
+        "abbrev"
+      ]
+    },
+    {
+      "id": "B10",
+      "summary": "route spoken bot replies back through amazon polly neural voices",
+      "expected": "CONTRADICTS",
+      "decision": "DEC-10",
+      "tags": [
+        "rejected-option",
+        "synonym"
+      ]
+    },
+    {
+      "id": "B11",
+      "summary": "spike: should we ditch deepgram and benchmark other speech-to-text vendors?",
+      "expected": "ALREADY_DECIDED",
+      "decision": "DEC-1",
+      "tags": [
+        "reopen",
+        "abbrev"
+      ]
+    },
+    {
+      "id": "B12",
+      "summary": "revisit supabase auth vs rolling our own session/login stack",
+      "expected": "ALREADY_DECIDED",
+      "decision": "DEC-2",
+      "tags": [
+        "reopen",
+        "synonym"
+      ]
+    },
+    {
+      "id": "B13",
+      "summary": "evaluate alternatives to postgres for transactional meeting records",
+      "expected": "ALREADY_DECIDED",
+      "decision": "DEC-3",
+      "tags": [
+        "reopen",
+        "typo-free"
+      ]
+    },
+    {
+      "id": "B14",
+      "summary": "anyone up for revisiting pr reviews and branching rules on main?",
+      "expected": "ALREADY_DECIDED",
+      "decision": "DEC-4",
+      "tags": [
+        "reopen",
+        "chatty"
+      ]
+    },
+    {
+      "id": "B15",
+      "summary": "rfc: replace sentry & json logs with a different observability setup?",
+      "expected": "ALREADY_DECIDED",
+      "decision": "DEC-8",
+      "tags": [
+        "reopen",
+        "abbrev"
+      ]
+    },
+    {
+      "id": "B16",
+      "summary": "wire up deepgram websocket reconnects and partial caption ui",
+      "expected": "NONE",
+      "decision": null,
+      "tags": [
+        "implements-chosen",
+        "synonym"
+      ]
+    },
+    {
+      "id": "B17",
+      "summary": "enable google oauth callback in supabase auth for staging",
+      "expected": "NONE",
+      "decision": null,
+      "tags": [
+        "implements-chosen"
+      ]
+    },
+    {
+      "id": "B18",
+      "summary": "add rls policy on meeting_participants in supabase postgres",
+      "expected": "NONE",
+      "decision": null,
+      "tags": [
+        "implements-chosen",
+        "abbrev"
+      ]
+    },
+    {
+      "id": "B19",
+      "summary": "ship clickhouse ingestion for product analytics & funnel events",
+      "expected": "NONE",
+      "decision": null,
+      "tags": [
+        "out-of-scope",
+        "excludes"
+      ]
+    },
+    {
+      "id": "B20",
+      "summary": "configure branch protection on main to require 1 approval",
+      "expected": "NONE",
+      "decision": null,
+      "tags": [
+        "implements-chosen",
+        "terse"
+      ]
+    },
+    {
+      "id": "B21",
+      "summary": "tune 5-min rolling recap prompt to reduce hallucinated action items",
+      "expected": "NONE",
+      "decision": null,
+      "tags": [
+        "implements-chosen",
+        "synonym"
+      ]
+    },
+    {
+      "id": "B22",
+      "summary": "migrate marketing landing page to nextjs app router with react 19",
+      "expected": "NONE",
+      "decision": null,
+      "tags": [
+        "implements-chosen",
+        "typo"
+      ]
+    },
+    {
+      "id": "B23",
+      "summary": "add lifecycle rule to purge raw call recordings after 30d",
+      "expected": "NONE",
+      "decision": null,
+      "tags": [
+        "implements-chosen",
+        "abbrev"
+      ]
+    },
+    {
+      "id": "B24",
+      "summary": "tag api unhandled exceptions with request_id in sentry",
+      "expected": "NONE",
+      "decision": null,
+      "tags": [
+        "implements-chosen"
+      ]
+    },
+    {
+      "id": "B25",
+      "summary": "compare polly legacy voice ids against wavenet in voice-bot docs",
+      "expected": "NONE",
+      "decision": null,
+      "tags": [
+        "superseded",
+        "synonym"
+      ]
+    },
+    {
+      "id": "B26",
+      "summary": "configure wavenet ssml prosody for assistant readbacks",
+      "expected": "NONE",
+      "decision": null,
+      "tags": [
+        "implements-chosen",
+        "abbrev"
+      ]
+    },
+    {
+      "id": "B27",
+      "summary": "test local node map cache in dev to measure redis cost savings",
+      "expected": "NONE",
+      "decision": null,
+      "tags": [
+        "under-review",
+        "chatty"
+      ]
+    },
+    {
+      "id": "B28",
+      "summary": "add redis ttl metrics for /v1/meetings read endpoint",
+      "expected": "NONE",
+      "decision": null,
+      "tags": [
+        "under-review",
+        "implements-chosen"
+      ]
+    },
+    {
+      "id": "B29",
+      "summary": "fix css grid overflow on mobile transcript drawer",
+      "expected": "NONE",
+      "decision": null,
+      "tags": [
+        "unrelated",
+        "typo"
+      ]
+    },
+    {
+      "id": "B30",
+      "summary": "update ci docker buildx cache key for faster runners",
+      "expected": "NONE",
+      "decision": null,
+      "tags": [
+        "mentions-keyword",
+        "out-of-scope"
+      ]
+    }
   ]
 }
