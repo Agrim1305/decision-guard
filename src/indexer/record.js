@@ -23,7 +23,11 @@ export function buildRecord({ page, labels, now }) {
     url: page._links.base + page._links.webui, // v2 page JSON carries both
   };
   try {
-    const parsed = parseDecision(storageToText(page.body?.storage?.value), { pageId: base.pageId, url: base.url });
+    // The Title: line in the body is optional: the Confluence page title is used when it is missing
+    // (and is still checked against "DEC-<n>: <title>" by the parser).
+    let text = storageToText(page.body?.storage?.value);
+    if (!/^\s*title\s*:/im.test(text)) text = `Title: ${page.title}\n${text}`;
+    const parsed = parseDecision(text, { pageId: base.pageId, url: base.url });
     return parsed.ok
       ? { ...base, status: 'ok', error: null, decision: parsed.decision }
       : { ...base, status: 'malformed', error: parsed.reason };

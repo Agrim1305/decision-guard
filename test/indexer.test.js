@@ -38,7 +38,7 @@ test('buildRecord: ok, malformed, unlabelled, trashed', () => {
   assert.equal(ok.url, 'https://x/wiki/spaces/VOX/pages/1');
   assert.equal(ok.lastIndexedVersion, 2);
 
-  const bad = buildRecord(args(page({ body: { storage: { value: '<p>Just some notes</p>' } } })));
+  const bad = buildRecord(args(page({ title: 'Meeting notes', body: { storage: { value: '<p>Just some notes</p>' } } })));
   assert.equal(bad.status, 'malformed');
   assert.match(bad.error, /Title must look like/);
   assert.equal(bad.decision, undefined); // malformed pages never reach the engine
@@ -74,4 +74,48 @@ test('needsRebuild: until one full rebuild finishes, request again once the last
   assert.equal(needsRebuild({ requestedAt: iso(now - 60_000) }, now), false);         // requested a minute ago
   assert.equal(needsRebuild({ requestedAt: iso(now - REBUILD_RETRY_MS - 1) }, now), true); // request lost or failed
   assert.equal(needsRebuild({ finishedAt: iso(now - 1000) }, now), false);            // a full rebuild has finished
+});
+
+// ---- real Confluence storage HTML of the demo site's "DEC-12: Mobile app framework" page ----
+// Title only in Confluence's title field; list items are <li><p>..</p></li>; Context sits in the last
+// item's paragraph after a line break.
+const dec12 = readFileSync(join(here, 'fixtures/DEC-12.storage.html'), 'utf8');
+const dec12Page = (over = {}) => ({
+  id: '3834161', status: 'current', title: 'DEC-12: Mobile app framework', version: { number: 1 },
+  body: { storage: { value: dec12 } }, _links: { base: 'https://x/wiki', webui: '/spaces/VOX/pages/3834161' }, ...over,
+});
+
+test('no Title: line in the body: the Confluence page title is used', () => {
+  assert.equal(/title\s*:/i.test(storageToText(dec12)), false, 'fixture has no Title: line');
+  const rec = buildRecord({ page: dec12Page(), labels: ['decision'], now: 'n' });
+  assert.equal(rec.status, 'ok', rec.error);
+  assert.equal(rec.decision.id, 'DEC-12');
+  assert.equal(rec.decision.title, 'Mobile app framework');
+});
+
+test('the page title is still validated: a title that is not DEC-<n>: <title> is malformed', () => {
+  const rec = buildRecord({ page: dec12Page({ title: 'Mobile app framework' }), labels: ['decision'], now: 'n' });
+  assert.equal(rec.status, 'malformed');
+  assert.match(rec.error, /Title must look like/);
+});
+
+test('a Title: line in the body wins over the page title', () => {
+  const body = `<p>Title: DEC-3: Primary database</p>${dec12}`;
+  const rec = buildRecord({ page: dec12Page({ title: 'Something else', body: { storage: { value: body } } }), labels: ['decision'], now: 'n' });
+  assert.equal(rec.decision.id, 'DEC-3');
+});
+
+test('list items written as <li><p>..</p></li> keep their text, and Context after the last item is its own field', () => {
+  const d = buildRecord({ page: dec12Page(), labels: ['decision'], now: 'n' }).decision;
+  assert.deepEqual(d.rejected.map((r) => r.name), ['Flutter', 'Separate native apps']);
+  assert.equal(d.rejected[1].reason, 'two codebases to maintain');
+  assert.equal(d.context, 'We share TypeScript with the web app. One codebase keeps the team small.');
+});
+
+test('a field typed as the next bullet is read as a field, not as another rejected option', () => {
+  const html = `${dec12.replace(/<\/li><\/ul>$/, '</li><li><p>Context: typed as a bullet</p></li></ul>')}`;
+  assert.ok(html.includes('typed as a bullet'));
+  const d = buildRecord({ page: dec12Page({ body: { storage: { value: html } } }), labels: ['decision'], now: 'n' }).decision;
+  assert.equal(d.rejected.length, 2);
+  assert.equal(d.context, 'typed as a bullet');
 });

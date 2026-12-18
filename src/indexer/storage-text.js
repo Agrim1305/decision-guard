@@ -21,5 +21,20 @@ export function storageToText(storage) {
       .replace(/<\/?(p|div|h[1-6]|ul|ol|li|tr|table|blockquote)\b[^>]*>/gi, '\n') // block boundaries
       .replace(/<[^>]+>/g, ''),                      // inline tags (strong, em, ac:*, ri:*) vanish
   )
-    .split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n');
+    .split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean)
+    .reduce(joinBareBullets, [])
+    .map(fieldOutOfList)
+    .join('\n');
 }
+
+// Confluence writes a list item as <li><p>text</p></li>, so the item start and its text land on separate
+// lines: "-" then "text". Put them back together, or every rejected option is lost.
+function joinBareBullets(lines, line) {
+  if (lines.at(-1) === '-') lines[lines.length - 1] = `- ${line}`;
+  else lines.push(line);
+  return lines;
+}
+
+// A line like "Context: ..." typed as the next bullet is a field, not another rejected option.
+const FIELD = /^- (title|status|supersedes|owner|date|component|scope|excludes|aliases|chosen|context|rejected options|constraints)\s*:/i;
+const fieldOutOfList = (line) => (FIELD.test(line) ? line.slice(2) : line);

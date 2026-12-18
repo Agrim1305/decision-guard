@@ -155,7 +155,7 @@ npm run eval:dev  # dev only, for tuning
 ## Decision template
 
 ```
-Title: DEC-<n>: <short title>
+Title: DEC-<n>: <short title>   (optional: the page title is used if this line is missing)
 Status: ACTIVE | SUPERSEDED | UNDER_REVIEW | ARCHIVED
 Supersedes: DEC-<m>            (optional)
 Owner: <name>
@@ -171,6 +171,8 @@ Constraints:
 - Must not <...>
 Context: <2-3 sentences>
 ```
+
+The Confluence page title is used as the decision's title when the body has no `Title:` line, and it must still look like `DEC-<n>: <short title>` or the page is flagged malformed.
 
 This project's own design decisions are written in this template in `docs/decisions/`, so Decision Guard checks its own development.
 
@@ -247,6 +249,8 @@ decision) stops the work for a human.
 Bugs found by running the product, each fixed with a regression test.
 
 - **Labelling a page after creating it did not index it until the hourly sync.** Creating a page and then adding the `decision` label is how people normally make a decision page, and the app only learned about it an hour later. Two causes: label events were never delivered, because Forge requires `read:confluence-space.summary` for them and the app did not have it; and the handler skipped anything it did not handle without logging. A third was found while fixing it: a label change does not bump the page version, so removing the label hit the "same version, nothing to do" shortcut and the page stayed indexed. The hourly sync hid all of this by catching up an hour later, so the app looked right in every test that waited. Now label added indexes the page, label removed drops it, a label change skips the version shortcut, and every skipped event logs its reason. Verified on a dev site by creating a page, adding the label 15 s later, then removing it. The new scope is read-only, and existing installs have to accept the upgrade.
+- **A decision page with its title only in Confluence's title field was marked malformed.** The parser demanded a `Title:` line in the body, which users don't repeat. The indexer now uses the page title when the line is missing, still validated as `DEC-<n>: <title>`. Found on the demo site with a real page (DEC-12).
+- **Rejected options were silently dropped from pages written in the Confluence editor.** The editor stores a list item as `<li><p>text</p></li>`, which came out as a bare `-` line followed by the text, so a page like DEC-12 was indexed with no rejected options at all. The two lines are now joined, and a field typed as the next bullet (for example `Context:`) is read as its own field. Found on the same page, fixed with tests on its real storage HTML.
 - **Every check read the whole index, and the rebuild stalled on big sites.** Found by the scale benchmark and fixed: a cache hit now costs 2 KVS calls at any size and the rebuild resumes across invocations. Details in [eval/BENCHMARK.md](eval/BENCHMARK.md).
 
 ## Limits
