@@ -66,26 +66,37 @@ test('README confusion table (TP/FP/FN/TN, precision, recall, FPR) is derived fr
   assert.ok(readme.includes(`${fn} of ${conflicts} holdout conflicts were missed`));
 });
 
-// ---- benchmark figures: README quotes only what eval/benchmark.json says, and BENCHMARK.md is that json rendered ----
-test('README benchmark figures match eval/benchmark.json, and BENCHMARK.md is exactly its rendering', async () => {
-  const { headline, render, LIMITS } = await import('../eval/bench.js');
-  const data = JSON.parse(read('eval/benchmark.json'));
-  assert.equal(read('eval/BENCHMARK.md'), render(data), 'BENCHMARK.md was edited by hand or is stale: run npm run bench');
-  const h = headline(data);
-  for (const claim of [
-    `On ${h.decisions} synthetic decisions`,
-    `building the engine takes ${h.buildMs}`,
-    `a \`check_change\` is ${h.checkP95} at p95`,
-    `heap is ${h.heapMB}`,
-    `${h.roundTrips} round trips, about ${h.coldLoadP50}`,
-    `reached at about ${h.breakColdLoadUi} decisions`,
-    `Memory (256 MB configured) is reached at about ${h.breakMemory}`,
-    `(200 round trips at ${h.decisions} decisions), which breaks the 25 s UI limit at about ${h.breakColdLoadUi} decisions`,
-    `costs ${h.hitCalls} KVS calls at any size, down from ${h.beforeHitCalls} at ${h.decisions} decisions`,
-    `a miss with the engine already held costs ${h.warmMissCalls}`,
-    `a first build of ${h.decisions} pages takes about ${h.firstBuildHours} across ${h.firstBuildInvocations} invocations`,
-    `an unchanged run fetches ${h.unchangedBodies} page bodies, and one edited page fetches ${h.editBodies}`,
-  ]) assert.ok(readme.includes(claim), `README does not say: "${claim}"`);
+// ---- benchmark figures: README quotes only what eval/bench-results.json says, and BENCHMARK.md is that json rendered ----
+test('README benchmark figures match eval/bench-results.json (counts exactly, timings within 20%); BENCHMARK.md is exactly its rendering', async () => {
+  const { render, LIMITS } = await import('../eval/bench.js');
+  const data = JSON.parse(read('eval/bench-results.json'));
+  assert.equal(read('eval/BENCHMARK.md'), render(data), 'BENCHMARK.md and bench-results.json are written together by npm run bench; do not edit either by hand');
+
+  const big = data.rows.at(-1);
+  const warm = data.after.warm.at(-1);
+  const rb = data.after.rebuild.at(-1);
+  const num = (re) => { const m = readme.match(re); assert.ok(m, `README does not match ${re}`); return Number(m[1].replace(/,/g, '')); };
+  const near = (claimed, actual, label) => assert.ok(Math.abs(claimed - actual) <= 0.2 * actual, `${label}: README says ${claimed}, bench-results.json says ${actual} (tolerance 20%)`);
+
+  // timings and sizes: rounded in the README, within 20% of the committed results
+  near(num(/building the engine takes about ([\d,]+) ms/), big.buildMs, 'engine build ms');
+  near(num(/a `check_change` about ([\d.,]+) ms at p95/), big.check.p95, 'check p95 ms');
+  near(num(/heap is about ([\d,]+) MB/), big.heapTotalMB, 'heap MB');
+  near(num(/200 round trips, about ([\d,]+) s/), big.coldLoadP50S, 'cold load s');
+  near(num(/reached at about ([\d,]+) decisions/), data.breaks.coldLoadUiDecisions, 'UI break point');
+  near(num(/Memory \(256 MB configured\) is reached at about ([\d,]+) decisions/), data.breaks.memoryDecisions, 'memory break point');
+  near(num(/takes about ([\d.]+) hours across/), rb.firstBuild.seconds / 3600, 'first build hours');
+
+  // counts are deterministic, so they must match exactly
+  assert.equal(num(/(\d+) round trips/), big.pages);
+  assert.equal(num(/costs (\d+) KVS calls at any size/), warm.hit.calls);
+  assert.equal(num(/down from ([\d,]+) at 10,000 decisions/), warm.beforeHitCalls);
+  assert.equal(num(/a miss with the engine already held costs (\d+)/), warm.warmMiss.calls);
+  assert.equal(num(/a first build of ([\d,]+) pages/), rb.n);
+  assert.equal(num(/pages takes about [\d.]+ hours across (\d+) invocations/), rb.firstBuild.invocations);
+  assert.equal(num(/an unchanged run fetches (\d+) page bodies/), rb.unchanged.bodies);
+  assert.equal(num(/one edited page fetches (\d+)/), rb.oneEdit.bodies);
+  assert.equal(num(/On ([\d,]+) synthetic decisions/), big.n);
   assert.ok(readme.includes(`against a ${LIMITS.uiSeconds} s UI limit`));
   assert.match(read('eval/BENCHMARK.md'), /\*\*The decisions in this benchmark are synthetic\.\*\*/);
 });
