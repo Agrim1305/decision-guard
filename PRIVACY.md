@@ -34,6 +34,13 @@ the index and into cached receipts, so a person's name can be held longer than 2
 Atlassian account.
 Anyone who can open the decision page can see it there; the app shows it only to users who can open that page.
 
+## The index page
+
+The index page (Apps > Decision Guard in Jira) shows summary counts to anyone, as numbers only. The table of
+decision pages lists only pages the viewer can open: the app runs an as-user Confluence search for the `decision`
+label and shows the rows that match. If that search fails, no rows are shown. Re-index is limited to Jira site
+admins (the Administer Jira permission), checked on the server.
+
 ## Permissions
 
 The index is built with the app's identity, which can read more than any one user. Before a decision's details

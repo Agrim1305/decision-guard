@@ -4,7 +4,7 @@
 
 ## Try it in 2 minutes
 
-1. **[Install from this link](https://developer.atlassian.com/console/install/c0ccb3de-0244-442d-9f42-59ae6452bc3f?signature=AYABeK6nwBBYiCp5Vr0fz4%2F0ZM8AAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBmQZeqYOkuO%2FtKc8DFc8%2BVAAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDIKZOxZh8OVHsF0x7QIBEIA7lDGnWkwN6fjkpcQWKR3fkLaScEkacUXFUCGYVD3vKdSv3yyAzMUZmDdyVHSH%2FTTGbfKWYxY5QGLvZScAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgHN4mTsr2XE65xSf5l0CNCVAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMh2ShN1rT2piTInA2AgEQgDuDE4C4j%2FA8XtLrNiIeAtXQLgr33r36LylYozsq1lY%2BwzsPZKJGNgf5fxJeERirDquAozivaCqXwDhEJQAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAStEQ%2F815onCW%2BKmiMBChCAAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAwUFg9b5fgrqtvuLUACARCAO1fDoI8LIwSMr4SnkTDOQjM%2FQj0a4i%2BTUXSAMvqqAlXAig7PWJw%2B5cRjyknc8lBbJ0KCCQ3%2BgjXNl88VAgAAAAAMAAAQAAAAAAAAAAAAAAAAAKSP8FzfeY4BOg2wWTD2U17%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADJiG0rV9ADQaTkjwdg5EYX1GOELDZNZcdIhRks4H%2BuF3XV1eA6%2Bvdxn5R8RjXpmWcGVnW%2FXt%2F0gAo%2FbfjLoN4nnBVA%3D&product=jira&product=confluence).** Sample decisions load automatically, so Jira alone is enough. Panels say "Sample" until you add your own.
+1. **[Install from this link](https://developer.atlassian.com/console/install/c0ccb3de-0244-442d-9f42-59ae6452bc3f?signature=AYABeK6nwBBYiCp5Vr0fz4%2F0ZM8AAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBmQZeqYOkuO%2FtKc8DFc8%2BVAAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDIKZOxZh8OVHsF0x7QIBEIA7lDGnWkwN6fjkpcQWKR3fkLaScEkacUXFUCGYVD3vKdSv3yyAzMUZmDdyVHSH%2FTTGbfKWYxY5QGLvZScAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgHN4mTsr2XE65xSf5l0CNCVAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMh2ShN1rT2piTInA2AgEQgDuDE4C4j%2FA8XtLrNiIeAtXQLgr33r36LylYozsq1lY%2BwzsPZKJGNgf5fxJeERirDquAozivaCqXwDhEJQAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAStEQ%2F815onCW%2BKmiMBChCAAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAwUFg9b5fgrqtvuLUACARCAO1fDoI8LIwSMr4SnkTDOQjM%2FQj0a4i%2BTUXSAMvqqAlXAig7PWJw%2B5cRjyknc8lBbJ0KCCQ3%2BgjXNl88VAgAAAAAMAAAQAAAAAAAAAAAAAAAAAKSP8FzfeY4BOg2wWTD2U17%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADJiG0rV9ADQaTkjwdg5EYX1GOELDZNZcdIhRks4H%2BuF3XV1eA6%2Bvdxn5R8RjXpmWcGVnW%2FXt%2F0gAo%2FbfjLoN4nnBVA%3D&product=jira&product=confluence).** On a site with no decision pages yet, sample decisions load automatically, so Jira alone is enough. Panels say "Sample" until you add your own. The index page is in Jira's top navigation under **Apps > Decision Guard**, and the panel footer has an "Open Decision Guard index" link.
 2. **Create these tickets and see what happens:**
    - "Switch STT to self-hosted Whisper": **alert** (a rejected option is proposed).
    - "Log clickstream analytics events to MongoDB": **stays quiet** (a related database decision, but out of scope).
@@ -72,7 +72,7 @@ computed from the audit log, one count per issue, with no extra UI and no notifi
 
 ## Permissions and privacy
 
-What is stored, for how long, and what is not: see [PRIVACY.md](PRIVACY.md).
+What is stored, for how long, and what is not: see [PRIVACY.md](PRIVACY.md). The index page lists only the decision pages the viewer can open, and only Jira site admins can re-index.
 
 - **Read-only scopes:** `read:jira-work`, `read:confluence-content.all`, `read:confluence-content.summary`,
   `read:page:confluence`, `read:label:confluence`, `search:confluence`, plus `storage:app`. The app never writes to Jira or Confluence.
@@ -87,7 +87,7 @@ What is stored, for how long, and what is not: see [PRIVACY.md](PRIVACY.md).
 When no real decision is indexed, the engine runs on the bundled seed decisions (`seed/decisions`, mirrored into
 `src/sample/` for the Forge bundle: `npm run gen:sample`). Everything is labelled: a panel banner ("Sample decisions:
 add Confluence pages labelled 'decision' to use your own"), a "Sample" tag on every receipt, "(sample)" on the
-lozenge, `sample: true` in agent output, and decision links that point to the template in this repo. Sample checks
+lozenge, `sample: true` in agent output, and decision links that open the decision's own file in `seed/decisions` in this repo. Sample checks
 are not written to the audit log, so they never feed the drift signal. As soon as one real decision is indexed,
 samples are gone. A page that only parses as malformed does not count as a real decision.
 It needs no extra scopes and no Confluence content.
@@ -157,6 +157,19 @@ Context: <2-3 sentences>
 ```
 
 This project's own design decisions are written in this template in `docs/decisions/`, so Decision Guard checks its own development.
+
+## Decision Guard checked its own change
+
+While adding the index page to Jira's Apps menu, the coding agent ran `check_change` on its plan, as `AGENTS.md` requires.
+
+- **Receipt:** `review`, CONTRADICTS. Decision: [DEC-103: Showing decision evidence](docs/decisions/DG-3.md) (owner Agrim Sharma, 2026-12-18).
+  Rule `rejected-option`, matched terms "index", "show", "evidence". Evidence: *Rejected option: Show evidence from the app's own index to everyone (leaks restricted decisions).*
+  Verify: check with the owner, or propose superseding DEC-103, before starting.
+- **The stop:** the agent made no edits and reported the receipt. It called it a probable false positive, because the plan changed no evidence access.
+- **The verdict (the owner's):** not a false positive. The index table listed every indexed page title to any viewer, which is what DEC-103 rejected, and an Apps-menu entry would make it easier to reach. DEC-103 stays; the plan changes.
+- **The fix:** each viewer sees only the rows for decision pages they can open (an as-user Confluence search intersected with the index), counts stay numbers only, rows hide when that search fails, and Re-index is limited to Jira site admins. A test covers a page the viewer cannot see being left out of the table. The revised plan re-checked quiet.
+
+The receipt is advisory, and here it caught a real gap that the agent's own reading missed.
 
 ## Limits
 
