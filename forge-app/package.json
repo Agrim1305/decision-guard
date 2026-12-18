@@ -1,9 +1,11 @@
 {
   "dependencies": {
+    "@forge/api": "^8.6.1",
     "@forge/bridge": "^7.0.0",
+    "@forge/events": "^3.0.13",
+    "@forge/kvs": "^2.1.5",
     "@forge/react": "^12.0.0",
     "@forge/resolver": "^2.0.0",
     "react": "^18.2.0"
-  },
-  "devDependencies": {}
+  }
 }

@@ -1,0 +1,118 @@
+// Forge glue for the decision index: Confluence reads, KVS storage, queue-based rebuild.
+// The decisions about WHAT to store live in src/indexer (pure, unit-tested).
+import api, { route } from '@forge/api';
+import { kvs, WhereConditions } from '@forge/kvs';
+import { Queue } from '@forge/events';
+import { buildRecord, failedRecord, isStale, pageKey, DECISION_LABEL } from '../../../src/indexer/record.js';
+
+const META_KEY = 'meta:rebuild';
+const reindexQueue = new Queue({ key: 'reindex' });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// GET a Confluence route as the app. Retries 429/5xx with backoff (Retry-After honoured, capped).
+// Returns parsed JSON, or null on 404. Throws after 3 attempts.
+async function confluenceGet(path) {
+  for (let attempt = 1; ; attempt++) {
+    const res = await api.asApp().requestConfluence(path, { headers: { Accept: 'application/json' } });
+    if (res.status === 404) return null;
+    if (res.ok) return res.json();
+    if ((res.status === 429 || res.status >= 500) && attempt < 3) {
+      await sleep(Math.min(Number(res.headers.get('retry-after')) * 1000 || 500 * 2 ** attempt, 5000));
+      continue;
+    }
+    throw new Error(`Confluence ${res.status} for ${path.value ?? 'request'}`);
+  }
+}
+
+// Re-parse one page. Safe to call any number of times: pageId + version is the idempotency key.
+// eventVersion (from a trigger payload) lets us skip without any API call.
+export async function indexPage(pageId, eventVersion) {
+  const prev = await kvs.get(pageKey(pageId));
+  if (eventVersion && isStale(prev, eventVersion)) return 'skipped';
+  const now = new Date().toISOString();
+  try {
+    const page = await confluenceGet(route`/wiki/api/v2/pages/${pageId}?body-format=storage`);
+    if (!page) { await kvs.delete(pageKey(pageId)); return 'removed'; }
+    if (isStale(prev, page.version.number)) return 'skipped';
+    const labelRes = await confluenceGet(route`/wiki/api/v2/pages/${pageId}/labels?limit=250`);
+    const rec = buildRecord({ page, labels: (labelRes?.results || []).map((l) => l.name), now });
+    // Re-read just before writing so a slower, older invocation cannot overwrite a newer version.
+    if (isStale(await kvs.get(pageKey(pageId)), page.version.number)) return 'skipped';
+    if (rec.remove) { await kvs.delete(pageKey(pageId)); return 'removed'; }
+    await kvs.set(pageKey(pageId), rec);
+    return rec.status;
+  } catch (e) {
+    await kvs.set(pageKey(pageId), failedRecord(prev, pageId, e.message, now));
+    return 'failed';
+  }
+}
+
+// Every labelled decision page: [{ id, version }], paginated by cursor.
+async function listDecisionPages() {
+  const cql = `type = page AND label = "${DECISION_LABEL}"`;
+  const out = [];
+  let cursor = null;
+  do {
+    const res = await confluenceGet(cursor
+      ? route`/wiki/rest/api/search?cql=${cql}&limit=50&expand=content.version&cursor=${cursor}`
+      : route`/wiki/rest/api/search?cql=${cql}&limit=50&expand=content.version`);
+    for (const r of res?.results || []) out.push({ id: r.content.id, version: r.content.version?.number });
+    const next = res?._links?.next;
+    cursor = next ? new URL(next, 'https://x').searchParams.get('cursor') : null;
+  } while (cursor);
+  return out;
+}
+
+// Full rebuild: index everything the CQL finds, drop index entries for pages that are gone or unlabelled.
+export async function rebuildAll() {
+  const found = await listDecisionPages();
+  const results = { ok: 0, malformed: 0, failed: 0, skipped: 0, removed: 0 };
+  for (const p of found) results[await indexPage(p.id, p.version)]++;
+  const ids = new Set(found.map((p) => p.id));
+  for (const rec of await listRecords()) {
+    if (!ids.has(rec.pageId)) { await kvs.delete(pageKey(rec.pageId)); results.removed++; }
+  }
+  await kvs.set(META_KEY, { finishedAt: new Date().toISOString(), found: found.length, results });
+  return results;
+}
+
+export async function listRecords() {
+  const out = [];
+  let cursor;
+  do {
+    let q = kvs.query().where('key', WhereConditions.beginsWith('page:')).limit(50);
+    if (cursor) q = q.cursor(cursor);
+    const res = await q.getMany();
+    out.push(...res.results.map((r) => r.value));
+    cursor = res.nextCursor;
+  } while (cursor);
+  return out;
+}
+
+// Queue a rebuild (consumer has a long timeout). Used for "first run" and the manual Re-index button.
+export async function requestReindex() {
+  await kvs.set(META_KEY, { ...(await kvs.get(META_KEY)), requestedAt: new Date().toISOString() });
+  await reindexQueue.push({ body: { reason: 'requested' } });
+}
+
+// First run: nothing has ever been requested or built, so queue a rebuild once.
+export async function ensureIndexed() {
+  const meta = await kvs.get(META_KEY);
+  if (!meta) await requestReindex();
+}
+
+// Index status for the UI / health: counts, per-page rows, and the decisions the engine should load.
+export async function indexStatus() {
+  const [records, meta] = await Promise.all([listRecords(), kvs.get(META_KEY)]);
+  const count = (s) => records.filter((r) => r.status === s).length;
+  return {
+    indexed: count('ok'), malformed: count('malformed'), failed: count('failed'),
+    lastIndexedAt: records.map((r) => r.indexedAt).sort().pop() || null,
+    rebuild: meta || null,
+    pages: records.map((r) => ({ pageId: r.pageId, title: r.title, version: r.lastIndexedVersion, status: r.status, error: r.error, indexedAt: r.indexedAt })),
+  };
+}
+
+export async function loadDecisions() {
+  return (await listRecords()).filter((r) => r.status === 'ok' || (r.status === 'failed' && r.decision)).map((r) => r.decision);
+}

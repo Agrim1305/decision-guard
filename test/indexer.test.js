@@ -1,0 +1,65 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseDecision } from '../src/matcher/index.js';
+import { storageToText } from '../src/indexer/storage-text.js';
+import { buildRecord, isStale, failedRecord } from '../src/indexer/record.js';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const root = join(here, '..');
+// Real body of the DEC-3 page, fetched from Confluence with body-format=storage.
+const storage = readFileSync(join(here, 'fixtures/DEC-3.storage.html'), 'utf8');
+
+test('storage round trip equals the seed file parse', () => {
+  const fromStorage = parseDecision(storageToText(storage));
+  const fromSeed = parseDecision(readFileSync(join(root, 'seed/decisions/DEC-03.md'), 'utf8'));
+  assert.ok(fromStorage.ok, fromStorage.reason);
+  assert.deepEqual(fromStorage.decision, fromSeed.decision);
+  assert.equal(fromStorage.decision.rejected.length, 2);
+});
+
+test('<p> is a line, <li> is "- text", entities and inline tags are cleaned', () => {
+  const t = storageToText('<p>Chosen: <strong>A &amp; B</strong></p><ul><li>X&nbsp;(why)</li></ul><p>a<br/>b</p>');
+  assert.equal(t, 'Chosen: A & B\n- X (why)\na\nb');
+});
+
+const page = (over = {}) => ({
+  id: '1', status: 'current', title: 'DEC-3: Primary database', version: { number: 2 },
+  body: { storage: { value: storage } }, _links: { base: 'https://x/wiki', webui: '/spaces/VOX/pages/1' }, ...over,
+});
+const args = (p, labels = ['decision']) => ({ page: p, labels, now: 'T' });
+
+test('buildRecord: ok, malformed, unlabelled, trashed', () => {
+  const ok = buildRecord(args(page()));
+  assert.equal(ok.status, 'ok');
+  assert.equal(ok.decision.id, 'DEC-3');
+  assert.equal(ok.url, 'https://x/wiki/spaces/VOX/pages/1');
+  assert.equal(ok.lastIndexedVersion, 2);
+
+  const bad = buildRecord(args(page({ body: { storage: { value: '<p>Just some notes</p>' } } })));
+  assert.equal(bad.status, 'malformed');
+  assert.match(bad.error, /Title must look like/);
+  assert.equal(bad.decision, undefined); // malformed pages never reach the engine
+
+  assert.deepEqual(buildRecord(args(page(), ['other'])), { remove: true });
+  assert.deepEqual(buildRecord(args(page({ status: 'trashed' }))), { remove: true });
+});
+
+test('isStale: same or older version ignored, failed retried', () => {
+  assert.equal(isStale(null, 1), false);
+  assert.equal(isStale({ status: 'ok', lastIndexedVersion: 3 }, 3), true);
+  assert.equal(isStale({ status: 'ok', lastIndexedVersion: 3 }, 2), true);
+  assert.equal(isStale({ status: 'malformed', lastIndexedVersion: 3 }, 3), true);
+  assert.equal(isStale({ status: 'ok', lastIndexedVersion: 3 }, 4), false);
+  assert.equal(isStale({ status: 'failed', lastIndexedVersion: 3 }, 3), false);
+});
+
+test('failedRecord keeps the last good decision', () => {
+  const prev = { pageId: '1', status: 'ok', lastIndexedVersion: 2, decision: { id: 'DEC-3' } };
+  const f = failedRecord(prev, '1', 'HTTP 503', 'T');
+  assert.equal(f.status, 'failed');
+  assert.equal(f.decision.id, 'DEC-3');
+  assert.equal(f.lastIndexedVersion, 2);
+});

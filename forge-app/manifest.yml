@@ -41,7 +41,31 @@ modules:
         - Are you working?
       actions:
         - decision-guard-ping
+  trigger:
+    # Re-parse one page when it changes. Trashed/deleted events need write scopes, so removal of
+    # deleted pages is left to the hourly reconcile below (read-only scopes only).
+    - key: decision-page-trigger
+      function: page-event-fn
+      events:
+        - avi:confluence:created:page
+        - avi:confluence:updated:page
+        - avi:confluence:restored:page
+        - avi:confluence:added:label
+        - avi:confluence:removed:label
+  scheduledTrigger:
+    - key: decision-reconcile
+      function: rebuild-fn
+      interval: hour
+  consumer:
+    - key: reindex-consumer
+      queue: reindex
+      function: rebuild-fn
   function:
+    - key: page-event-fn
+      handler: indexer.onPageEvent
+    - key: rebuild-fn
+      handler: indexer.onRebuild
+      timeoutSeconds: 300
     - key: ping-fn
       handler: mcp.ping
     - key: resolver
@@ -57,6 +81,12 @@ resources:
     path: src/frontend/main-ui-kit
     entry:
       entry: jira-issue-panel.jsx
+permissions:
+  scopes:
+    - storage:app
+    - read:confluence-content.all
+    - read:confluence-content.summary
+    - search:confluence
 app:
   runtime:
     name: nodejs26.x
