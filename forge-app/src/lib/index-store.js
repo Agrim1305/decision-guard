@@ -7,6 +7,7 @@ import { recordSyncValue } from '../../../src/check/freshness.js';
 import { SYNC_KEY, pickDecisions } from '../../../src/check/service.js';
 import { describeSync } from '../../../src/check/freshness.js';
 import { SAMPLE_BANNER } from '../../../src/sample/index.js';
+import { timed } from '../../../src/check/timing.js';
 import { buildRecord, failedRecord, isStale, pageKey, DECISION_LABEL } from '../../../src/indexer/record.js';
 
 const META_KEY = 'meta:rebuild';
@@ -106,7 +107,7 @@ export async function listRecords() {
   do {
     let q = kvs.query().where('key', WhereConditions.beginsWith('page:')).limit(50);
     if (cursor) q = q.cursor(cursor);
-    const res = await q.getMany();
+    const res = await timed('storage', () => q.getMany());
     out.push(...res.results.map((r) => r.value));
     cursor = res.nextCursor;
   } while (cursor);
@@ -121,7 +122,7 @@ export async function requestReindex() {
 
 // First run: nothing has ever been requested or built, so queue a rebuild once.
 export async function ensureIndexed() {
-  const meta = await kvs.get(META_KEY);
+  const meta = await timed('storage', () => kvs.get(META_KEY));
   if (!meta) await requestReindex();
 }
 
