@@ -11,7 +11,12 @@ verify before continuing. If nothing conflicts, it stays quiet.
 
 Built on Atlassian Forge for Codegeist 2026.
 
-> Status: the matching engine and evaluation are done. The Forge app (Jira panel, `rovo:mcp` tools, Rovo agent) is in progress.
+![Jira panel: amber "Review suggested" with the Precedent Receipt](docs/img/panel-review.png)
+<!-- TODO screenshot: VOX-1 panel, amber, receipt expanded -->
+![A coding agent calling check_change and revising its plan](docs/img/agent-check.png)
+<!-- TODO screenshot: coding-agent transcript, check_change on "Switch STT to self-hosted Whisper" -->
+![Quiet state: no conflicts](docs/img/panel-quiet.png)
+<!-- TODO screenshot: VOX-9 panel, quiet -->
 
 ## Measured, not claimed
 
@@ -23,8 +28,8 @@ From the **first, untouched run** on a holdout set written before the matcher ex
 
 - The one false alert exposed a real bug. It's fixed (with a regression test), and the holdout is logged as partly spent.
 - The three misses are paraphrases with no shared identifying words. They're left unfixed on purpose, and documented as the reason embeddings are the next step.
-- The matcher takes 0.03 ms at p50 (pure engine, no network).
-- Sixty labelled tickets is a regression and adversarial set, not proof of production accuracy. Full details are in `eval/RESULTS.md`.
+- The matcher takes under 0.1 ms at p50 and p95 (pure engine, no network). Exact figures are in `eval/RESULTS.md`.
+- 61 labelled tickets (41 dev, 20 holdout) is a regression and adversarial set, not proof of production accuracy. Full details are in `eval/RESULTS.md`.
 
 ## How it decides
 
@@ -38,10 +43,65 @@ BM25 retrieves the top 3 candidate decisions. Explicit rules then decide, in ord
 
 Superseded decisions never alert, and decisions under review never alert. An LLM never decides whether a conflict fires. See `ARCHITECTURE.md`.
 
+## Request flow
+
+```
+Confluence page labelled "decision" ─ created/updated event ─▶ indexer (parse, never alert from a malformed page)
+   ▶ Forge KVS (parsed decisions, per-page status)
+   ▶ engine: normalise ▶ BM25 top 3 ▶ explicit rules ▶ Precedent Receipt
+   ▶ surfaces: rovo:mcp tools (any MCP-compatible agent, Rovo Dev) · Rovo agent · Jira issue panel
+   ▶ audit log (no ticket text) ▶ drift signal
+```
+
+One engine, two surfaces. The same receipt reaches a coding agent and a person. Details in `ARCHITECTURE.md`.
+
+**Drift signal.** If a decision has been contradicted by 3 or more distinct issues or checks in 30 days,
+the receipt adds "This decision has been contradicted N times in 30 days. Owner review suggested." It is
+computed from the audit log, one count per issue, with no extra UI and no notifications.
+
+## Permissions and privacy
+
+- **Read-only scopes:** `read:jira-work`, `read:confluence-content.all`, `read:confluence-content.summary`,
+  `read:page:confluence`, `read:label:confluence`, `search:confluence`, plus `storage:app`. The app never writes to Jira or Confluence.
+- **Restricted decisions:** the panel and both MCP tools check, as the calling user, whether they can open the decision page.
+  If they can't, the receipt shows only "A restricted decision may apply. Ask the decision owner." No title, owner or evidence.
+  `search_decisions` drops results the user can't open. If the permission check fails for any reason, it fails closed.
+- **Audit log:** issue key (or a hash for MCP checks), decision id, rule, class, matcher version, time. Never ticket text.
+- **Decision text is data:** capped, sanitised and flagged if it reads like an instruction. The LLM explains receipts; it never decides conflicts.
+
+## Use it from a coding agent (MCP)
+
+1. Install the app on your site (`forge install`, see below), then in Atlassian Administration open
+   *Apps > Sites > your site > Connected apps > Decision Guard* and turn on `check_change` and `search_decisions`.
+2. Add the server (the id is the UUID in `forge-app/manifest.yml` `app.id`):
+   ```
+   <your-agent> mcp add --transport http decision-guard https://mcp.atlassian.com/forge/<app-id>
+   ```
+3. Connect the server from your agent's MCP settings and approve the OAuth consent for your site.
+4. `AGENTS.md` in this repo tells agents to call `check_change` with their plan before editing, and to stop and report a `review` receipt.
+   Copy its "Decision checks" section into your own repo.
+
+Tools: `check_change(text)` returns the receipt (class, decision id, title, link, owner, date, rule, matched terms, evidence, what to verify, advisory note).
+`search_decisions(query)` returns the top decisions. Both are advisory: an agent can still ignore the warning.
+
+## Deploy
+
+```
+cd forge-app
+forge lint
+forge deploy --non-interactive -e production
+forge install --non-interactive --site <site>.atlassian.net --product jira --environment production
+forge install --non-interactive --site <site>.atlassian.net --product confluence --environment production
+node ../scripts/seed.js    # optional: demo decisions and Jira tickets (needs .env, see .env.example)
+```
+
+Decision pages need the label `decision` and the template below. For other sites, create an installation link in the
+developer console under Distribution.
+
 ## Run it
 
 ```
-npm test          # 22 unit tests
+npm test          # unit tests, plus test_claims: README numbers must match eval/
 npm run eval      # dev + holdout, writes eval/RESULTS.md, fails if dev precision < 0.9
 npm run eval:dev  # dev only, for tuning
 ```
@@ -69,6 +129,11 @@ Context: <2-3 sentences>
 This project's own design decisions are written in this template in `docs/decisions/`, so Decision Guard checks its own development.
 
 ## Limits
+
+- Small evaluation: 61 tickets, and the holdout is partly spent (one error was fixed after it was seen). A blind set from a different AI is the real next test.
+- Precision first: 3 of 13 holdout conflicts were missed, all paraphrases with no shared identifying words.
+- Authors are not independent: the holdout and the rules share an author.
+- Single site, KVS-backed index, no embeddings, no notifications.
 
 - It relies on the template. Free-form decisions go through the Rovo agent instead of automatic alerts.
 - Lexical matching misses paraphrases.
