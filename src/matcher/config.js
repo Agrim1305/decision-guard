@@ -1,7 +1,7 @@
 // All tunable knobs live here. Change them only with `npm run eval` open,
 // and only to fix dev-set errors. Never tune against eval/holdout.json.
 
-export const MATCHER_VERSION = '0.1.0';
+export const MATCHER_VERSION = '0.1.1';
 
 // Multi-word phrases collapsed to one token before tokenising.
 // Longest first. Kept small and generic on purpose.

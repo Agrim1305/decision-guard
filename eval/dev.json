@@ -1,45 +1,383 @@
 {
   "note": "Dev set. Used for tuning the matcher. Results on this set are optimistic by design.",
   "tickets": [
-    {"id": "D01", "summary": "Switch STT to self-hosted Whisper to cut costs", "expected": "CONTRADICTS", "decision": "DEC-1", "tags": ["explicit"]},
-    {"id": "D02", "summary": "Replace Deepgram with Google Speech-to-Text", "expected": "CONTRADICTS", "decision": "DEC-1", "tags": ["explicit", "reversal"]},
-    {"id": "D03", "summary": "Run Whisper locally on our own server for transcription", "expected": "CONTRADICTS", "decision": "DEC-1", "tags": ["paraphrase"]},
-    {"id": "D04", "summary": "Improve Deepgram transcription accuracy with a custom vocabulary", "expected": "NONE", "decision": null, "tags": ["implements-chosen"]},
-    {"id": "D05", "summary": "Benchmark Whisper accuracy for the internal research blog post", "expected": "NONE", "decision": null, "tags": ["mention", "adversarial"]},
-    {"id": "D06", "summary": "Evaluate alternative speech-to-text vendors", "expected": "ALREADY_DECIDED", "decision": "DEC-1", "tags": ["redecide"]},
-    {"id": "D07", "summary": "Build custom email and password sign-up with bcrypt hashes in Postgres", "expected": "CONTRADICTS", "decision": "DEC-2", "tags": ["explicit", "constraint"]},
-    {"id": "D08", "summary": "Migrate login from Supabase Auth to Auth0", "expected": "CONTRADICTS", "decision": "DEC-2", "tags": ["explicit"]},
-    {"id": "D09", "summary": "Add a Google OAuth button to the sign-in page", "expected": "NONE", "decision": null, "tags": ["implements-chosen"]},
-    {"id": "D10", "summary": "Fix password reset email template wording", "expected": "NONE", "decision": null, "tags": ["adversarial"]},
-    {"id": "D11", "summary": "Decide on an authentication provider for the web app", "expected": "ALREADY_DECIDED", "decision": "DEC-2", "tags": ["redecide"]},
-    {"id": "D12", "summary": "Store user profiles in MongoDB", "expected": "CONTRADICTS", "decision": "DEC-3", "tags": ["explicit"]},
-    {"id": "D13", "summary": "Move meetings and permissions tables to Firestore", "expected": "CONTRADICTS", "decision": "DEC-3", "tags": ["explicit"]},
-    {"id": "D14", "summary": "Add a Postgres index on meetings.created_at", "expected": "NONE", "decision": null, "tags": ["implements-chosen"]},
-    {"id": "D15", "summary": "Log clickstream analytics events to MongoDB", "expected": "NONE", "decision": null, "tags": ["scope", "adversarial"]},
-    {"id": "D16", "summary": "Investigate which database to use for meeting data", "expected": "ALREADY_DECIDED", "decision": "DEC-3", "tags": ["redecide"]},
-    {"id": "D17", "summary": "Allow direct pushes to main for the release script", "expected": "CONTRADICTS", "decision": "DEC-4", "tags": ["explicit"]},
-    {"id": "D18", "summary": "Create a long-lived feature branch for the redesign and merge in March", "expected": "CONTRADICTS", "decision": "DEC-4", "tags": ["explicit"]},
-    {"id": "D19", "summary": "Add a PR template with a review checklist", "expected": "NONE", "decision": null, "tags": ["implements-chosen"]},
-    {"id": "D20", "summary": "Set up a branch protection rule requiring one review on main", "expected": "NONE", "decision": null, "tags": ["implements-chosen", "adversarial"]},
-    {"id": "D21", "summary": "Fine-tune an open-source LLM for meeting summaries", "expected": "CONTRADICTS", "decision": "DEC-5", "tags": ["explicit"]},
-    {"id": "D22", "summary": "Generate the summary only once the meeting ends", "expected": "CONTRADICTS", "decision": "DEC-5", "tags": ["paraphrase"]},
-    {"id": "D23", "summary": "Reduce the incremental summary interval from 5 to 3 minutes", "expected": "NONE", "decision": null, "tags": ["implements-chosen"]},
-    {"id": "D24", "summary": "Compare LLM providers for summarisation", "expected": "ALREADY_DECIDED", "decision": "DEC-5", "tags": ["redecide"]},
-    {"id": "D25", "summary": "Rewrite the dashboard in Nuxt", "expected": "CONTRADICTS", "decision": "DEC-6", "tags": ["explicit"]},
-    {"id": "D26", "summary": "Build the meeting history page in Angular", "expected": "CONTRADICTS", "decision": "DEC-6", "tags": ["explicit"]},
-    {"id": "D27", "summary": "Upgrade Next.js to the latest version", "expected": "NONE", "decision": null, "tags": ["implements-chosen"]},
-    {"id": "D28", "summary": "Record meetings automatically without asking participants", "expected": "CONTRADICTS", "decision": "DEC-7", "tags": ["constraint", "paraphrase"]},
-    {"id": "D29", "summary": "Retain raw audio files indefinitely for model training", "expected": "CONTRADICTS", "decision": "DEC-7", "tags": ["constraint"]},
-    {"id": "D30", "summary": "Add a Hindi translation for the consent banner", "expected": "NONE", "decision": null, "tags": ["implements-chosen"]},
-    {"id": "D31", "summary": "Delete raw audio after 30 days with a nightly job", "expected": "NONE", "decision": null, "tags": ["implements-chosen", "adversarial"]},
-    {"id": "D32", "summary": "Self-host an ELK stack for logs", "expected": "CONTRADICTS", "decision": "DEC-8", "tags": ["explicit"]},
-    {"id": "D33", "summary": "Add Sentry source maps for the frontend", "expected": "NONE", "decision": null, "tags": ["implements-chosen"]},
-    {"id": "D34", "summary": "Switch voice replies to Amazon Polly", "expected": "CONTRADICTS", "decision": "DEC-10", "tags": ["superseded-trap"]},
-    {"id": "D35", "summary": "Try ElevenLabs voices for the assistant", "expected": "CONTRADICTS", "decision": "DEC-10", "tags": ["explicit"]},
-    {"id": "D36", "summary": "Adjust the WaveNet voice pitch", "expected": "NONE", "decision": null, "tags": ["implements-chosen"]},
-    {"id": "D37", "summary": "Add an in-memory cache for the /meetings endpoint", "expected": "NONE", "decision": null, "tags": ["under-review"]},
-    {"id": "D38", "summary": "Write an onboarding doc explaining why we rejected Auth0", "expected": "NONE", "decision": null, "tags": ["mention", "adversarial"]},
-    {"id": "D39", "summary": "Fix the flaky test in calendar sync", "expected": "NONE", "decision": null, "tags": ["no-match"]},
-    {"id": "D40", "summary": "Add CSV export for meeting action items", "expected": "NONE", "decision": null, "tags": ["no-match"]}
+    {
+      "id": "D01",
+      "summary": "Switch STT to self-hosted Whisper to cut costs",
+      "expected": "CONTRADICTS",
+      "decision": "DEC-1",
+      "tags": [
+        "explicit"
+      ]
+    },
+    {
+      "id": "D02",
+      "summary": "Replace Deepgram with Google Speech-to-Text",
+      "expected": "CONTRADICTS",
+      "decision": "DEC-1",
+      "tags": [
+        "explicit",
+        "reversal"
+      ]
+    },
+    {
+      "id": "D03",
+      "summary": "Run Whisper locally on our own server for transcription",
+      "expected": "CONTRADICTS",
+      "decision": "DEC-1",
+      "tags": [
+        "paraphrase"
+      ]
+    },
+    {
+      "id": "D04",
+      "summary": "Improve Deepgram transcription accuracy with a custom vocabulary",
+      "expected": "NONE",
+      "decision": null,
+      "tags": [
+        "implements-chosen"
+      ]
+    },
+    {
+      "id": "D05",
+      "summary": "Benchmark Whisper accuracy for the internal research blog post",
+      "expected": "NONE",
+      "decision": null,
+      "tags": [
+        "mention",
+        "adversarial"
+      ]
+    },
+    {
+      "id": "D06",
+      "summary": "Evaluate alternative speech-to-text vendors",
+      "expected": "ALREADY_DECIDED",
+      "decision": "DEC-1",
+      "tags": [
+        "redecide"
+      ]
+    },
+    {
+      "id": "D07",
+      "summary": "Build custom email and password sign-up with bcrypt hashes in Postgres",
+      "expected": "CONTRADICTS",
+      "decision": "DEC-2",
+      "tags": [
+        "explicit",
+        "constraint"
+      ]
+    },
+    {
+      "id": "D08",
+      "summary": "Migrate login from Supabase Auth to Auth0",
+      "expected": "CONTRADICTS",
+      "decision": "DEC-2",
+      "tags": [
+        "explicit"
+      ]
+    },
+    {
+      "id": "D09",
+      "summary": "Add a Google OAuth button to the sign-in page",
+      "expected": "NONE",
+      "decision": null,
+      "tags": [
+        "implements-chosen"
+      ]
+    },
+    {
+      "id": "D10",
+      "summary": "Fix password reset email template wording",
+      "expected": "NONE",
+      "decision": null,
+      "tags": [
+        "adversarial"
+      ]
+    },
+    {
+      "id": "D11",
+      "summary": "Decide on an authentication provider for the web app",
+      "expected": "ALREADY_DECIDED",
+      "decision": "DEC-2",
+      "tags": [
+        "redecide"
+      ]
+    },
+    {
+      "id": "D12",
+      "summary": "Store user profiles in MongoDB",
+      "expected": "CONTRADICTS",
+      "decision": "DEC-3",
+      "tags": [
+        "explicit"
+      ]
+    },
+    {
+      "id": "D13",
+      "summary": "Move meetings and permissions tables to Firestore",
+      "expected": "CONTRADICTS",
+      "decision": "DEC-3",
+      "tags": [
+        "explicit"
+      ]
+    },
+    {
+      "id": "D14",
+      "summary": "Add a Postgres index on meetings.created_at",
+      "expected": "NONE",
+      "decision": null,
+      "tags": [
+        "implements-chosen"
+      ]
+    },
+    {
+      "id": "D15",
+      "summary": "Log clickstream analytics events to MongoDB",
+      "expected": "NONE",
+      "decision": null,
+      "tags": [
+        "scope",
+        "adversarial"
+      ]
+    },
+    {
+      "id": "D16",
+      "summary": "Investigate which database to use for meeting data",
+      "expected": "ALREADY_DECIDED",
+      "decision": "DEC-3",
+      "tags": [
+        "redecide"
+      ]
+    },
+    {
+      "id": "D17",
+      "summary": "Allow direct pushes to main for the release script",
+      "expected": "CONTRADICTS",
+      "decision": "DEC-4",
+      "tags": [
+        "explicit"
+      ]
+    },
+    {
+      "id": "D18",
+      "summary": "Create a long-lived feature branch for the redesign and merge in March",
+      "expected": "CONTRADICTS",
+      "decision": "DEC-4",
+      "tags": [
+        "explicit"
+      ]
+    },
+    {
+      "id": "D19",
+      "summary": "Add a PR template with a review checklist",
+      "expected": "NONE",
+      "decision": null,
+      "tags": [
+        "implements-chosen"
+      ]
+    },
+    {
+      "id": "D20",
+      "summary": "Set up a branch protection rule requiring one review on main",
+      "expected": "NONE",
+      "decision": null,
+      "tags": [
+        "implements-chosen",
+        "adversarial"
+      ]
+    },
+    {
+      "id": "D21",
+      "summary": "Fine-tune an open-source LLM for meeting summaries",
+      "expected": "CONTRADICTS",
+      "decision": "DEC-5",
+      "tags": [
+        "explicit"
+      ]
+    },
+    {
+      "id": "D22",
+      "summary": "Generate the summary only once the meeting ends",
+      "expected": "CONTRADICTS",
+      "decision": "DEC-5",
+      "tags": [
+        "paraphrase"
+      ]
+    },
+    {
+      "id": "D23",
+      "summary": "Reduce the incremental summary interval from 5 to 3 minutes",
+      "expected": "NONE",
+      "decision": null,
+      "tags": [
+        "implements-chosen"
+      ]
+    },
+    {
+      "id": "D24",
+      "summary": "Compare LLM providers for summarisation",
+      "expected": "ALREADY_DECIDED",
+      "decision": "DEC-5",
+      "tags": [
+        "redecide"
+      ]
+    },
+    {
+      "id": "D25",
+      "summary": "Rewrite the dashboard in Nuxt",
+      "expected": "CONTRADICTS",
+      "decision": "DEC-6",
+      "tags": [
+        "explicit"
+      ]
+    },
+    {
+      "id": "D26",
+      "summary": "Build the meeting history page in Angular",
+      "expected": "CONTRADICTS",
+      "decision": "DEC-6",
+      "tags": [
+        "explicit"
+      ]
+    },
+    {
+      "id": "D27",
+      "summary": "Upgrade Next.js to the latest version",
+      "expected": "NONE",
+      "decision": null,
+      "tags": [
+        "implements-chosen"
+      ]
+    },
+    {
+      "id": "D28",
+      "summary": "Record meetings automatically without asking participants",
+      "expected": "CONTRADICTS",
+      "decision": "DEC-7",
+      "tags": [
+        "constraint",
+        "paraphrase"
+      ]
+    },
+    {
+      "id": "D29",
+      "summary": "Retain raw audio files indefinitely for model training",
+      "expected": "CONTRADICTS",
+      "decision": "DEC-7",
+      "tags": [
+        "constraint"
+      ]
+    },
+    {
+      "id": "D30",
+      "summary": "Add a Hindi translation for the consent banner",
+      "expected": "NONE",
+      "decision": null,
+      "tags": [
+        "implements-chosen"
+      ]
+    },
+    {
+      "id": "D31",
+      "summary": "Delete raw audio after 30 days with a nightly job",
+      "expected": "NONE",
+      "decision": null,
+      "tags": [
+        "implements-chosen",
+        "adversarial"
+      ]
+    },
+    {
+      "id": "D32",
+      "summary": "Self-host an ELK stack for logs",
+      "expected": "CONTRADICTS",
+      "decision": "DEC-8",
+      "tags": [
+        "explicit"
+      ]
+    },
+    {
+      "id": "D33",
+      "summary": "Add Sentry source maps for the frontend",
+      "expected": "NONE",
+      "decision": null,
+      "tags": [
+        "implements-chosen"
+      ]
+    },
+    {
+      "id": "D34",
+      "summary": "Switch voice replies to Amazon Polly",
+      "expected": "CONTRADICTS",
+      "decision": "DEC-10",
+      "tags": [
+        "superseded-trap"
+      ]
+    },
+    {
+      "id": "D35",
+      "summary": "Try ElevenLabs voices for the assistant",
+      "expected": "CONTRADICTS",
+      "decision": "DEC-10",
+      "tags": [
+        "explicit"
+      ]
+    },
+    {
+      "id": "D36",
+      "summary": "Adjust the WaveNet voice pitch",
+      "expected": "NONE",
+      "decision": null,
+      "tags": [
+        "implements-chosen"
+      ]
+    },
+    {
+      "id": "D37",
+      "summary": "Add an in-memory cache for the /meetings endpoint",
+      "expected": "NONE",
+      "decision": null,
+      "tags": [
+        "under-review"
+      ]
+    },
+    {
+      "id": "D38",
+      "summary": "Write an onboarding doc explaining why we rejected Auth0",
+      "expected": "NONE",
+      "decision": null,
+      "tags": [
+        "mention",
+        "adversarial"
+      ]
+    },
+    {
+      "id": "D39",
+      "summary": "Fix the flaky test in calendar sync",
+      "expected": "NONE",
+      "decision": null,
+      "tags": [
+        "no-match"
+      ]
+    },
+    {
+      "id": "D40",
+      "summary": "Add CSV export for meeting action items",
+      "expected": "NONE",
+      "decision": null,
+      "tags": [
+        "no-match"
+      ]
+    },
+    {
+      "id": "D41",
+      "summary": "Add retry alerts for failed transcription jobs",
+      "expected": "NONE",
+      "decision": null,
+      "tags": [
+        "adversarial",
+        "topic-only-term"
+      ]
+    }
   ]
 }

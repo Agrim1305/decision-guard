@@ -109,6 +109,9 @@ export function buildEngine(decisions) {
     for (const r of p.rejected) {
       const m = hits(r.anchors, t.set);
       if (m.length < needed(r.anchors.length)) continue;
+      // The option must be named by something more specific than the decision's topic.
+      // (Holdout run 1, H20: "transcription" alone matched "Google Speech-to-Text".)
+      if (!m.some((x) => !p.topic.has(x))) continue;
       if (polarityOf(r.anchors, t) !== 'toward') continue;
       if (!topicOK(p, t, m, r.anchors)) continue;
       if (outOfScope) return { cls: 'RELATED', rule: 'rejected-option-out-of-scope', matched: m, option: r };
@@ -201,8 +204,10 @@ export function buildEngine(decisions) {
       if (!fallback || (hit.cls === 'ALREADY_DECIDED' && fallback.hit.cls !== 'ALREADY_DECIDED')) fallback = { p, hit };
     }
     if (fallback) return receipt(fallback.hit.cls, fallback.p, fallback.hit, candidates, started);
+    // RELATED needs a real topic overlap, not just a stray shared word from the context.
     if (top[0] && top[0].score >= RETRIEVAL.relatedMinScore) {
-      return receipt('RELATED', byId.get(top[0].id), null, candidates, started);
+      const p = byId.get(top[0].id);
+      if ([...p.topic].some((x) => t.set.has(x))) return receipt('RELATED', p, null, candidates, started);
     }
     return receipt('NO_MATCH', null, null, candidates, started);
   }
