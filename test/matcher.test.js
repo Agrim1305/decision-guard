@@ -171,3 +171,39 @@ test('drift suggests review at the threshold inside the window', () => {
   log.push({ decisionId: 'DEC-1', classification: 'CONTRADICTS', at: now - 3 * day });
   assert.equal(driftFor('DEC-1', log, now).reviewSuggested, true);
 });
+
+// ---- apostrophes: possessives and contractions must not leave stray one-letter tokens ----
+
+test("apostrophe suffixes are stripped: app's / Jira's leave no 's' term (straight and curly)", () => {
+  assert.deepEqual(tokenize("the app's own index and Jira's menu"), tokenize('the app own index and Jira menu'));
+  assert.ok(!tokenize("app's Jira\u2019s").includes('s'));
+  for (const w of ["don't", "we'll", "they're", "I'd", "I'm", "we've", 'we\u2019ve']) {
+    assert.ok(tokenize(`${w} go`).every((t) => t.length > 1), w);
+  }
+  assert.ok(tokenize('Vue 3 at 5 minutes').includes('3')); // digits are untouched
+});
+
+test('regression: DEC-103 wording ("app\'s") against a plan containing "Jira\'s" shows no "s" matched term', () => {
+  const dg3 = parseDecision(readFileSync(join(root, 'docs/decisions/DG-3.md'), 'utf8'));
+  assert.ok(dg3.ok, dg3.reason);
+  assert.match(dg3.decision.rejected[0].name, /app's own index/); // the real wording, apostrophe included
+  const plan = "Add a jira:globalPage module so the index page appears in Jira's Apps menu, reusing the index UI; " +
+    'show readable times on the index page. UI and manifest only, no change to permissions or evidence gating.';
+  const r = buildEngine([dg3.decision]).checkChange(plan);
+  assert.ok(r.matched.length > 0);
+  assert.ok(r.matched.every((m) => m.length > 1), `matched: ${r.matched}`);
+  assert.ok(!r.matched.includes('s'));
+});
+
+test('real one-letter terms still match: a decision choosing "R" fires on a ticket about R, and C likewise', () => {
+  const dec = (id, chosen, rejected, scope) => parseDecision(
+    `Title: ${id}: Analysis language\nStatus: ACTIVE\nOwner: A\nDate: 2026-01-01\nComponent: Analytics\nScope: ${scope}\n` +
+    `Aliases: statistics\nChosen: ${chosen}\nRejected options:\n- ${rejected} (team skills)\nContext: x`).decision;
+  const r = buildEngine([dec('DEC-70', 'R', 'Python', 'statistical analysis scripts')]).checkChange('Replace R in the statistical analysis scripts');
+  assert.equal(r.alert, true);
+  assert.equal(r.rule, 'reverses-chosen');
+  assert.deepEqual(r.matched, ['r']); // a real one-letter term survives tokenizing
+  const c = buildEngine([dec('DEC-71', 'C', 'Rust', 'firmware drivers')]).checkChange('Replace C in the firmware drivers');
+  assert.equal(c.alert, true);
+  assert.deepEqual(c.matched, ['c']);
+});

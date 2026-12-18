@@ -2,7 +2,9 @@ import { PHRASES, SYNONYMS, STOPWORDS, HYPERNYMS } from './config.js';
 
 // Lowercase and collapse known multi-word phrases into single tokens.
 export function prepare(text) {
-  let t = ` ${String(text || '').toLowerCase()} `;
+  // Possessives and contractions ("app's", "don't", "we'll") lose their suffix, so the apostrophe
+  // does not split a word and leave a stray one-letter token ("s"). Real one-letter terms (C, R) stay.
+  let t = ` ${String(text || '').toLowerCase()} `.replace(/['\u2019](?:s|t|d|m|re|ve|ll)\b/g, '');
   for (const [phrase, token] of PHRASES) t = t.split(phrase).join(token);
   return t.replace(/\s+/g, ' ');
 }
