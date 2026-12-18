@@ -72,6 +72,8 @@ computed from the audit log, one count per issue, with no extra UI and no notifi
 
 ## Permissions and privacy
 
+What is stored, for how long, and what is not: see [PRIVACY.md](PRIVACY.md).
+
 - **Read-only scopes:** `read:jira-work`, `read:confluence-content.all`, `read:confluence-content.summary`,
   `read:page:confluence`, `read:label:confluence`, `search:confluence`, plus `storage:app`. The app never writes to Jira or Confluence.
 - **Restricted decisions:** the panel and both MCP tools check, as the calling user, whether they can open the decision page.
