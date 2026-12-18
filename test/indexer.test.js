@@ -5,7 +5,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseDecision } from '../src/matcher/index.js';
 import { storageToText } from '../src/indexer/storage-text.js';
-import { buildRecord, isStale, failedRecord } from '../src/indexer/record.js';
+import { buildRecord, isStale, failedRecord, PARSER_VERSION as PV } from '../src/indexer/record.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..');
@@ -49,11 +49,11 @@ test('buildRecord: ok, malformed, unlabelled, trashed', () => {
 
 test('isStale: same or older version ignored, failed retried', () => {
   assert.equal(isStale(null, 1), false);
-  assert.equal(isStale({ status: 'ok', lastIndexedVersion: 3 }, 3), true);
-  assert.equal(isStale({ status: 'ok', lastIndexedVersion: 3 }, 2), true);
-  assert.equal(isStale({ status: 'malformed', lastIndexedVersion: 3 }, 3), true);
-  assert.equal(isStale({ status: 'ok', lastIndexedVersion: 3 }, 4), false);
-  assert.equal(isStale({ status: 'failed', lastIndexedVersion: 3 }, 3), false);
+  assert.equal(isStale({ status: 'ok', parserVersion: PV, lastIndexedVersion: 3 }, 3), true);
+  assert.equal(isStale({ status: 'ok', parserVersion: PV, lastIndexedVersion: 3 }, 2), true);
+  assert.equal(isStale({ status: 'malformed', parserVersion: PV, lastIndexedVersion: 3 }, 3), true);
+  assert.equal(isStale({ status: 'ok', parserVersion: PV, lastIndexedVersion: 3 }, 4), false);
+  assert.equal(isStale({ status: 'failed', parserVersion: PV, lastIndexedVersion: 3 }, 3), false);
 });
 
 test('failedRecord keeps the last good decision', () => {
@@ -118,4 +118,13 @@ test('a field typed as the next bullet is read as a field, not as another reject
   const d = buildRecord({ page: dec12Page({ body: { storage: { value: html } } }), labels: ['decision'], now: 'n' }).decision;
   assert.equal(d.rejected.length, 2);
   assert.equal(d.context, 'typed as a bullet');
+});
+
+test('a record written by an older parser is not stale: the same page version is parsed again', async () => {
+  const { PARSER_VERSION } = await import('../src/indexer/record.js');
+  const rec = buildRecord({ page: dec12Page(), labels: ['decision'], now: 'n' });
+  assert.equal(rec.parserVersion, PARSER_VERSION);
+  assert.equal(isStale(rec, 1), true);
+  assert.equal(isStale({ ...rec, parserVersion: PARSER_VERSION - 1 }, 1), false);
+  assert.equal(isStale({ ...rec, parserVersion: undefined, status: 'malformed' }, 1), false, 'stored before parser versions existed');
 });

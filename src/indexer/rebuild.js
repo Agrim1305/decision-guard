@@ -4,7 +4,7 @@
 // continuation. The run is "completed" only when the last batch has written finishedAt. Unchanged pages
 // (same version as the version map) are skipped without fetching their body. Pages that were not seen in
 // a completed run are removed at the end, never mid-run.
-import { needsRebuild, REBUILD_STALE_MS } from './record.js';
+import { needsRebuild, REBUILD_STALE_MS, PARSER_VERSION } from './record.js';
 
 export const RUN_TTL = { unit: 'DAYS', value: 7 };
 const ZERO = { ok: 0, malformed: 0, failed: 0, skipped: 0, removed: 0 };
@@ -57,7 +57,7 @@ export async function runBatch(d, body) {
     const results = { ...run.results };
     for (const p of page.pages) {
       const known = d.versions.get(p.id);
-      if (known && known.v === p.version && known.s !== 'failed') { results.skipped++; continue; }
+      if (known && known.v === p.version && known.s !== 'failed' && known.p === PARSER_VERSION) { results.skipped++; continue; }
       if (overBudget()) { // stop mid-page: the cursor stays on this page, finished pages are skipped when it is read again
         await checkpoint({ results });
         await finishBatch();

@@ -5,10 +5,14 @@ import { storageToText } from './storage-text.js';
 
 export const DECISION_LABEL = 'decision';
 export const pageKey = (pageId) => `page:${pageId}`;
+// Bump when the way a page body is read changes, so pages stored by an older reader are parsed again
+// even though their Confluence version has not changed.
+export const PARSER_VERSION = 2; // 2: page title fallback, <li><p> list items
+
 
 // Idempotency: pageId + version. Same or older version is ignored, unless the last attempt failed.
 export function isStale(prev, version) {
-  return !!prev && prev.status !== 'failed' && prev.lastIndexedVersion >= version;
+  return !!prev && prev.status !== 'failed' && prev.parserVersion === PARSER_VERSION && prev.lastIndexedVersion >= version;
 }
 
 // page: Confluence v2 page JSON with body-format=storage. labels: array of label names.
@@ -19,6 +23,7 @@ export function buildRecord({ page, labels, now }) {
     pageId: String(page.id),
     title: page.title,
     lastIndexedVersion: page.version.number,
+    parserVersion: PARSER_VERSION,
     indexedAt: now,
     url: page._links.base + page._links.webui, // v2 page JSON carries both
   };

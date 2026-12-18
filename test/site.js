@@ -3,6 +3,7 @@
 // computed from the real batch code and not guessed).
 import { VersionMap } from '../src/indexer/versions.js';
 import { runBatch } from '../src/indexer/rebuild.js';
+import { PARSER_VERSION } from '../src/indexer/record.js';
 
 export function makeSite({ pages = 0, budgetMs = 180_000, costs = {}, killAfterFetches = Infinity, t0 = 1_000_000 } = {}) {
   const c = { search: 0, page: 0, kv: 0, ...costs };
@@ -35,7 +36,7 @@ export function makeSite({ pages = 0, budgetMs = 180_000, costs = {}, killAfterF
       site.totalFetches++; site.fetches.set(p.id, (site.fetches.get(p.id) || 0) + 1);
       tick(c.page);
       site.records.set(p.id, { pageId: p.id, status: 'ok', lastIndexedVersion: p.version, decision: { id: p.title } });
-      vm.set(p.id, { v: p.version, s: 'ok', r: 1 });
+      vm.set(p.id, { v: p.version, s: 'ok', r: 1, p: PARSER_VERSION });
       return 'ok';
     },
     listRecords: async () => [...site.records.values()],

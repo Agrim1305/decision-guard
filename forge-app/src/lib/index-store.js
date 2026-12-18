@@ -8,7 +8,7 @@ import { SYNC_KEY, REBUILD_KEY, INDEX_KEY, pickDecisions } from '../../../src/ch
 import { describeSync, syncOrBackfill, indexingLine } from '../../../src/check/freshness.js';
 import { SAMPLE_BANNER } from '../../../src/sample/index.js';
 import { timed } from '../../../src/check/timing.js';
-import { buildRecord, failedRecord, isStale, pageKey, DECISION_LABEL, REBUILD_RETRY_MS, REBUILD_STALE_MS } from '../../../src/indexer/record.js';
+import { buildRecord, failedRecord, isStale, pageKey, PARSER_VERSION, DECISION_LABEL, REBUILD_RETRY_MS, REBUILD_STALE_MS } from '../../../src/indexer/record.js';
 import { visiblePages, isAdminResponse } from '../../../src/indexer/visibility.js';
 import { runBatch, syncResult, ensureIndexedWith } from '../../../src/indexer/rebuild.js';
 import { VersionMap } from '../../../src/indexer/versions.js';
@@ -70,18 +70,18 @@ export async function indexPage(pageId, eventVersion, titleHint, versions, { rel
     const page = await confluenceGet(route`/wiki/api/v2/pages/${pageId}?body-format=storage`);
     if (!page) { await kvs.delete(pageKey(pageId)); vm.delete(pageId); return done('removed'); }
     const v = page.version.number;
-    if (same(prev, v)) { vm.set(pageId, { v, s: prev.status, r: prev.decision ? 1 : 0 }); return done('skipped'); }
+    if (same(prev, v)) { vm.set(pageId, { v, s: prev.status, r: prev.decision ? 1 : 0, p: PARSER_VERSION }); return done('skipped'); }
     const labelRes = await confluenceGet(route`/wiki/api/v2/pages/${pageId}/labels?limit=250`);
     const rec = buildRecord({ page, labels: (labelRes?.results || []).map((l) => l.name), now });
     // Re-read just before writing so a slower, older invocation cannot overwrite a newer version.
     if (same(await kvs.get(pageKey(pageId)), v)) return 'skipped';
     if (rec.remove) { await kvs.delete(pageKey(pageId)); vm.delete(pageId); return done('removed'); }
     await kvs.set(pageKey(pageId), rec);
-    vm.set(pageId, { v, s: rec.status, r: rec.decision ? 1 : 0 });
+    vm.set(pageId, { v, s: rec.status, r: rec.decision ? 1 : 0, p: PARSER_VERSION });
     return done(rec.status);
   } catch (e) {
     await kvs.set(pageKey(pageId), failedRecord(prev, pageId, e.message, now, titleHint));
-    vm.set(pageId, { v: prev?.lastIndexedVersion || 0, s: 'failed', r: prev?.decision ? 1 : 0 });
+    vm.set(pageId, { v: prev?.lastIndexedVersion || 0, s: 'failed', r: prev?.decision ? 1 : 0, p: PARSER_VERSION });
     return done('failed');
   }
 }

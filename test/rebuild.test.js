@@ -170,3 +170,18 @@ test('an index built before the version map existed is migrated, and its deleted
   assert.equal(site.records.has('99'), false);
   assert.equal(site.versions.get('99'), undefined);
 });
+
+test('pages stored by an older parser are fetched and parsed again, even at the same Confluence version', async () => {
+  const site = makeSite({ pages: 100 });
+  await site.drain();
+  site.resetCounters();
+  for (const id of site.confluence.keys()) { const e = site.versions.get(id); site.versions.set(id, { ...e, p: 1 }); } // written by parser 1
+  await site.versions.flush();
+  site.t += 1000; // zero-cost clock: a later run gets its own id, as it does in real time
+  await site.drain();
+  assert.equal(site.totalFetches, 100, 'all re-read once');
+  site.resetCounters();
+  site.t += 1000;
+  await site.drain();
+  assert.equal(site.totalFetches, 0, 'then skipped again');
+});
