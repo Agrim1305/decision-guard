@@ -9,6 +9,7 @@ import { describeSync, syncOrBackfill } from '../../../src/check/freshness.js';
 import { SAMPLE_BANNER } from '../../../src/sample/index.js';
 import { timed } from '../../../src/check/timing.js';
 import { buildRecord, failedRecord, isStale, pageKey, DECISION_LABEL, REBUILD_RETRY_MS } from '../../../src/indexer/record.js';
+import { visiblePages, isAdminResponse } from '../../../src/indexer/visibility.js';
 import { runRebuild, syncResult, ensureIndexedWith } from '../../../src/indexer/rebuild.js';
 
 const META_KEY = REBUILD_KEY;
@@ -147,4 +148,45 @@ export async function indexStatus() {
     rebuild: meta || null,
     pages: records.map((r) => ({ pageId: r.pageId, title: r.title, version: r.lastIndexedVersion, status: r.status, error: r.error, indexedAt: r.indexedAt })),
   };
+}
+
+// Ids of the decision pages THIS viewer can open: an as-user search, so Confluence enforces the
+// permissions. Returns null if the search fails, which callers treat as "show nothing".
+async function visibleDecisionPageIds() {
+  const cql = `type = page AND label = "${DECISION_LABEL}"`;
+  const ids = new Set();
+  try {
+    let cursor = null;
+    do {
+      const res = await timed('api', () => api.asUser().requestConfluence(cursor
+        ? route`/wiki/rest/api/search?cql=${cql}&limit=50&cursor=${cursor}`
+        : route`/wiki/rest/api/search?cql=${cql}&limit=50`, { headers: { Accept: 'application/json' } }));
+      if (!res.ok) return null;
+      const body = await res.json();
+      for (const r of body.results || []) if (r.content?.id) ids.add(String(r.content.id));
+      const next = body._links?.next;
+      cursor = next ? new URL(next, 'https://x').searchParams.get('cursor') : null;
+    } while (cursor);
+    return ids;
+  } catch (e) {
+    console.error(`viewer page search failed: ${e.message}`);
+    return null;
+  }
+}
+
+// Jira site admin = the viewer holds the Administer Jira permission. Fails closed.
+export async function isSiteAdmin() {
+  try {
+    const res = await api.asUser().requestJira(route`/rest/api/3/mypermissions?permissions=ADMINISTER`);
+    return res.ok && isAdminResponse(await res.json());
+  } catch (e) {
+    console.error(`admin check failed: ${e.message}`);
+    return false;
+  }
+}
+
+// What the index page shows this viewer: numbers for everyone, rows only for pages they can open.
+export async function indexView() {
+  const [status, visible, isAdmin] = await Promise.all([indexStatus(), visibleDecisionPageIds(), isSiteAdmin()]);
+  return { ...status, ...visiblePages(status.pages, visible), isAdmin };
 }

@@ -1,10 +1,17 @@
 import Resolver from '@forge/resolver';
-import { indexStatus, requestReindex, ensureIndexed } from '../lib/index-store.js';
+import { indexView, requestReindex, ensureIndexed, isSiteAdmin } from '../lib/index-store.js';
 
 const resolver = new Resolver();
 
-// Index status table; first load also queues the initial rebuild if none has ever run.
-resolver.define('indexStatus', async () => { await ensureIndexed(); return indexStatus(); });
-resolver.define('reindex', async () => { await requestReindex(); return { queued: true }; });
+// Index status for the viewer (rows filtered by their Confluence permissions); first load also
+// queues the initial rebuild if none has ever completed.
+resolver.define('indexStatus', async () => { await ensureIndexed(); return indexView(); });
+
+// Admin-only, enforced here and not just by hiding the button.
+resolver.define('reindex', async () => {
+  if (!(await isSiteAdmin())) return { queued: false, message: 'Only Jira site admins can re-index.' };
+  await requestReindex();
+  return { queued: true };
+});
 
 export const handler = resolver.getDefinitions();

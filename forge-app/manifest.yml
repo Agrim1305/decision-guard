@@ -7,6 +7,14 @@ modules:
         function: resolver
       title: Global App
       icon: resource:icons;icon.svg
+  jira:globalPage:
+    # Appears under Apps in Jira's top navigation. Same index UI as global:ui. One per app.
+    - key: decision-guard-index
+      resource: index-page/entry
+      resolver:
+        function: resolver
+      render: native
+      title: Decision Guard
   jira:issuePanel:
     - key: jira-issue-panel
       resource: main-ui-kit/entry
@@ -111,6 +119,10 @@ resources:
     path: src/frontend/main/global-ui.jsx
   - key: icons
     path: icons
+  - key: index-page
+    path: src/frontend/index-page
+    entry:
+      entry: index-page.jsx
   - key: main-ui-kit
     path: src/frontend/main-ui-kit
     entry:

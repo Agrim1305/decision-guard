@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, {
-  Em, Inline, Link, Lozenge, SectionMessage, Spinner, Stack, Strong, Tag, TagGroup, Text, useProductContext,
+  Button, Em, Inline, Link, Lozenge, SectionMessage, Spinner, Stack, Strong, Tag, TagGroup, Text, useProductContext,
 } from '@forge/react';
-import { invoke } from '@forge/bridge';
+import { invoke, router } from '@forge/bridge';
 
 // One component, two surfaces: the jira:issueContext sidebar panel and the jira:issuePanel fallback.
 
@@ -12,6 +12,21 @@ const Row = ({ label, children }) => (
     {children}
   </Stack>
 );
+
+// Opens the index page (the Apps-menu page). If navigation fails, falls back to a plain link built
+// from this installation's ids: /jira/apps/<app id>/<environment id>.
+const IndexLink = ({ localId }) => {
+  const [failed, setFailed] = useState(false);
+  const ids = /extension\/([^/]+)\/([^/]+)\//.exec(localId || '');
+  const label = 'Open Decision Guard index';
+  if (failed) {
+    return ids
+      ? <Link href={`/jira/apps/${ids[1]}/${ids[2]}`}>{label}</Link>
+      : <Text>Find the index under Apps &gt; Decision Guard.</Text>;
+  }
+  const open = () => router.navigate({ target: 'module', moduleKey: 'decision-guard-index' }).catch(() => setFailed(true));
+  return <Button appearance="link" spacing="none" onClick={open}>{label}</Button>;
+};
 
 const SampleTag = () => <Tag text="Sample" />;
 
@@ -53,6 +68,7 @@ const App = () => {
   const context = useProductContext();
   const [v, setV] = useState(null);
   const issue = context?.extension?.issue;
+  const localId = context?.localId;
 
   useEffect(() => {
     if (!issue) return;
@@ -64,7 +80,10 @@ const App = () => {
   return (
     <Stack space="space.150">
       <Body v={v} />
-      {v.freshness && <Text><Em>{v.freshness}</Em></Text>}
+      <Inline space="space.150" shouldWrap alignBlock="center">
+        {v.freshness && <Text><Em>{v.freshness}</Em></Text>}
+        <IndexLink localId={localId} />
+      </Inline>
     </Stack>
   );
 };

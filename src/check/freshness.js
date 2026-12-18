@@ -26,3 +26,11 @@ export function syncOrBackfill(sync, rebuildMeta) {
   const at = Date.parse(rebuildMeta?.finishedAt);
   return Number.isFinite(at) ? { ok: true, at, lastOkAt: at, error: null } : undefined;
 }
+
+// "12 min ago (18 Dec 2026, 04:35)" for the index page. iso: an ISO timestamp, or empty.
+export function readableTime(iso, now = Date.now(), locale, timeZone) {
+  const at = Date.parse(iso);
+  if (!Number.isFinite(at)) return 'never';
+  const local = new Date(at).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone });
+  return `${ago(now - at)} (${local})`;
+}
