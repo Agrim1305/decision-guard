@@ -8,7 +8,8 @@ import { SYNC_KEY, REBUILD_KEY, pickDecisions } from '../../../src/check/service
 import { describeSync, syncOrBackfill } from '../../../src/check/freshness.js';
 import { SAMPLE_BANNER } from '../../../src/sample/index.js';
 import { timed } from '../../../src/check/timing.js';
-import { buildRecord, failedRecord, staleIds, needsRebuild, isStale, pageKey, DECISION_LABEL } from '../../../src/indexer/record.js';
+import { buildRecord, failedRecord, isStale, pageKey, DECISION_LABEL, REBUILD_RETRY_MS } from '../../../src/indexer/record.js';
+import { runRebuild, syncResult, ensureIndexedWith } from '../../../src/indexer/rebuild.js';
 
 const META_KEY = REBUILD_KEY;
 export const GEN_KEY = 'meta:gen';
@@ -77,9 +78,17 @@ async function listDecisionPages() {
 // Full rebuild: index everything the CQL finds, drop index entries for pages that are gone or unlabelled.
 export async function rebuildAll() {
   try {
-    const results = await rebuildNow();
+    const results = await runRebuild({
+      listPages: listDecisionPages,
+      indexPage: (p) => indexPage(p.id, p.version, p.title),
+      listRecords,
+      removePage: async (id) => { await kvs.delete(pageKey(id)); await bumpGen(); },
+      writeMeta: (meta) => kvs.set(META_KEY, meta),
+      now: Date.now,
+    });
     // Pages that failed to index keep their last good decision but the sync is not clean.
-    await recordSync(!results.failed, results.failed && `${results.failed} decision page(s) could not be indexed`);
+    const { ok, error } = syncResult(results);
+    await recordSync(ok, error);
     return results;
   } catch (e) {
     // e.g. Confluence unavailable on this site. Keep what is indexed, say so, and do not retry in a loop.
@@ -87,17 +96,6 @@ export async function rebuildAll() {
     await recordSync(false, e.message);
     return { error: e.message };
   }
-}
-
-async function rebuildNow() {
-  const found = await listDecisionPages();
-  const results = { ok: 0, malformed: 0, failed: 0, skipped: 0, removed: 0 };
-  for (const p of found) results[await indexPage(p.id, p.version, p.title)]++;
-  for (const id of staleIds(found.map((p) => p.id), await listRecords())) {
-    await kvs.delete(pageKey(id)); await bumpGen(); results.removed++;
-  }
-  await kvs.set(META_KEY, { finishedAt: new Date().toISOString(), found: found.length, results });
-  return results;
 }
 
 export async function listRecords() {
@@ -119,11 +117,22 @@ export async function requestReindex() {
   await reindexQueue.push({ body: { reason: 'requested' } });
 }
 
-// Queue a rebuild if none has ever completed (and none was requested recently). Called on
-// every uncached check, so a site that only ever saw page events still gets a full index.
+// Atomic first-caller-wins: set returns the previous value, which is undefined only for the first caller.
+// If the platform ignored returnValue every caller would win (duplicate rebuilds, never none).
+async function claim(key) {
+  const prev = await timed('storage', () => kvs.set(key, { at: Date.now() },
+    { keyPolicy: 'OVERRIDE', returnValue: 'PREVIOUS', ttl: { unit: 'HOURS', value: 1 } }));
+  return prev === undefined || prev === null;
+}
+
+// Queue a rebuild if none has ever completed (and none was requested recently). Called on every
+// uncached check, so a site that only ever saw page events still gets a full index.
 export async function ensureIndexed() {
-  const meta = await timed('storage', () => kvs.get(META_KEY));
-  if (needsRebuild(meta, Date.now())) await requestReindex();
+  const queued = await ensureIndexedWith({
+    getMeta: () => timed('storage', () => kvs.get(META_KEY)),
+    claim, requestReindex, now: Date.now, windowMs: REBUILD_RETRY_MS,
+  });
+  if (queued) console.log('rebuild requested');
 }
 
 // Index status for the UI / health: counts, per-page rows, and the decisions the engine should load.
