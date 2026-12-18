@@ -31,11 +31,15 @@ Built on Atlassian Forge for Codegeist 2026.
 
 ## Measured, not claimed
 
-From the **first, untouched run** on a holdout set written before the matcher existed (`eval/HOLDOUT_LOG.md`):
+Two runs, each the first and only run of its set (`eval/HOLDOUT_LOG.md`). The raw fractions are the result:
 
-| alert precision | alert recall | false-positive rate | retrieval recall@3 |
-|---|---|---|---|
-| 0.91 (10 of 11) | 0.77 (10 of 13) | 0.14 (1 of 7) | 1.00 |
+| set | alert precision | alert recall | false-positive rate | retrieval recall@3 |
+|---|---|---|---|---|
+| Blind set: written by a different AI from the decision pages only, run once | 0.80 (8 of 10) | 0.53 (8 of 15) | 0.07 (1 of 15) | 1.00 |
+| Holdout run 1: written by the rules' author before the matcher existed, first run, untouched | 0.91 (10 of 11) | 0.77 (10 of 13) | 0.14 (1 of 7) | 1.00 |
+
+Recall drops on wording the rules have not seen (0.53 blind against 0.77 on the author's own holdout); precision stays high (0.80 against 0.91) because an uncertain match stays quiet instead of alerting.
+After review, the project owner adjudicated one blind label as disputed (B15, where the engine alerted on the correct decision with a different class by design). Adjusted for the disputed label: precision 9/10, recall 9/15. This is secondary; the raw fractions above are the headline, and the adjudication is logged next to the run.
 
 Holdout run 1 as counts (alert = predicted CONTRADICTS or ALREADY_DECIDED; 13 of the 20 holdout tickets are real conflicts, 7 are not):
 
@@ -48,7 +52,7 @@ The dev set is the tuning set, so dev numbers are a regression check and not a c
 - The one false alert exposed a real bug. It's fixed (with a regression test), and the holdout is logged as partly spent.
 - The three misses are paraphrases with no shared identifying words. They're left unfixed on purpose, and documented as the reason embeddings are the next step.
 - The matcher takes under 0.1 ms at p50 and p95 (pure engine, no network). Exact figures are in `eval/RESULTS.md`.
-- 61 labelled tickets (41 dev, 20 holdout) is a regression and adversarial set, not proof of production accuracy. Full details are in `eval/RESULTS.md`.
+- 61 labelled tickets (41 dev, 20 holdout) is a regression and adversarial set, not proof of production accuracy. The blind set adds 30 more, run once. Full details are in `eval/RESULTS.md`.
 
 ## How it decides
 
@@ -246,7 +250,12 @@ decision) stops the work for a human.
 - Single site, KVS-backed index, no embeddings, no notifications.
 
 - It relies on the template. Free-form decisions go through the Rovo agent instead of automatic alerts.
-- Lexical matching misses paraphrases.
+- Lexical matching misses paraphrases. The blind run found these specific gaps:
+  - missing aliases: "gcp speech-to-text" did not match the rejected "Google" option (B02);
+  - constraints broken in other words: consent ("auto-capturing call audio on join") and retention ("keep raw wav files forever") share no words with the constraint text (B08, B09);
+  - a narrow toward-cue list: "route ... through Amazon Polly" proposes a rejected option but "route through" is not a toward-cue (B10);
+  - `redecide` fires on "compare", so comparing old Polly voice ids against the chosen WaveNet alerted (B25), and plain "revisit" wording without an evaluate/alternatives cue stays quiet (B12, B14).
+- The blind set is now spent, and no engine change was made in response to it. Tuning against it would contaminate it: a fix for these gaps needs a new blind set to be measured.
 - Polarity (moving toward or away from an option) is read from cue words, not meaning, so a plan that restates a chosen option next to such words can raise a false `reverses-chosen` alert (see the second case above).
 - The MCP check is advisory: an agent can ignore the receipt.
 - Scale: the index is loaded from KVS when a container starts and after any index change (200 round trips at 10,000 decisions), which breaks the 25 s UI limit at about 6,300 decisions; the fix (a pre-built index in chunks) is named in `eval/BENCHMARK.md` and not built. The KVS query page size is our own 50; the platform maximum is not documented on the limits page.

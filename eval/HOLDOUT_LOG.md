@@ -73,3 +73,11 @@ Misses:
 - **B15** "rfc: replace sentry & json logs with a different observability setup?": expected ALREADY_DECIDED DEC-8, got CONTRADICTS DEC-8 (rule: reverses-chosen; tags: reopen, abbrev)
 - **B25** "compare polly legacy voice ids against wavenet in voice-bot docs": expected NONE, got ALREADY_DECIDED DEC-10 (rule: redecide; tags: superseded, synonym)
 
+
+### Adjudication of blind run 1 (reviewed by the project owner, logged as such; the raw numbers above are unchanged)
+
+- **Engine errors, label correct:** B02, B08, B09, B10, B12, B14, B25.
+  - B10 does propose the rejected option (Amazon Polly). The miss is that "route ... through" is not a toward-cue, so the rejected-option rule did not fire.
+- **Disputed label: B15.** The engine classes "moves away from the chosen option" as CONTRADICTS by design (`reverses-chosen`). The prompt given to the blind author did not define that case, so it labelled the ticket ALREADY_DECIDED. The alert was on the correct decision (DEC-8).
+- **Secondary figure** (adjusted for the disputed label: precision 9/10, recall 9/15). The raw figures (precision 8/10, recall 8/15, false-positive rate 1/15) remain the result of record. No ticket was relabelled in `eval/blind.json`.
+- **The blind set is now spent.** No engine change was made in response to it. Any tuning against these tickets would need a new blind set.

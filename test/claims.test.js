@@ -17,14 +17,42 @@ const metric = (text, name) => text.match(new RegExp(`\\|\\s*${name}\\s*\\|\\s*(
 // First holdout run only: the first "## " section of the log.
 const run1 = log.split(/\n## /)[1];
 
-test('README headline row equals the first holdout run in HOLDOUT_LOG.md', () => {
-  const row = readme.match(/\|\s*(0\.\d\d \(\d+ of \d+\))\s*\|\s*(0\.\d\d \(\d+ of \d+\))\s*\|\s*(0\.\d\d \(\d+ of \d+\))\s*\|\s*([\d.]+)\s*\|/);
-  assert.ok(row, 'README headline table row not found');
+// One README row per set, found by its label.
+const rowFor = (label) => readme.split('\n').find((l) => l.startsWith(`| ${label}`))
+  ?.match(/\|\s*(0\.\d\d \(\d+ of \d+\))\s*\|\s*(0\.\d\d \(\d+ of \d+\))\s*\|\s*(0\.\d\d \(\d+ of \d+\))\s*\|\s*([\d.]+)\s*\|\s*$/);
+
+test('README holdout run 1 row equals the first holdout run in HOLDOUT_LOG.md', () => {
+  const row = rowFor('Holdout run 1');
+  assert.ok(row, 'README holdout run 1 row not found');
   const [, precision, recall, fpr, recall3] = row;
   assert.equal(precision, metric(run1, 'alert precision'));
   assert.equal(recall, metric(run1, 'alert recall'));
   assert.equal(fpr, metric(run1, 'false-positive rate on no-conflict tickets'));
   assert.equal(recall3, metric(run1, 'retrieval recall@3'));
+});
+
+test('README blind row equals the blind run in HOLDOUT_LOG.md and the counts in eval/blind.json; the adjusted figure is stated as secondary', () => {
+  const blindRun = log.split(/\n## /).find((sec) => sec.startsWith('Blind run 1'));
+  assert.ok(blindRun, 'blind run section not found in HOLDOUT_LOG.md');
+  const row = rowFor('Blind set');
+  assert.ok(row, 'README blind row not found');
+  const [, precision, recall, fpr, recall3] = row;
+  const raised = metric(blindRun, 'alerts raised');
+  assert.equal(precision, `${metric(blindRun, 'alert precision')} (${metric(blindRun, 'correct alerts \\(right class and right decision\\)')} of ${raised})`);
+  assert.equal(recall, metric(blindRun, 'alert recall'));
+  assert.equal(fpr, metric(blindRun, 'false-positive rate on no-conflict tickets, FP / \\(FP \\+ TN\\)'));
+  assert.equal(recall3, metric(blindRun, 'retrieval recall@3'));
+  // denominators come from the blind set itself
+  const t = JSON.parse(read('eval/blind.json')).tickets;
+  const conflicts = t.filter((x) => x.expected !== 'NONE').length;
+  assert.match(recall, new RegExp(`of ${conflicts}\\)$`));
+  assert.match(fpr, new RegExp(`of ${t.length - conflicts}\\)$`));
+  // the raw numbers are the headline; the adjusted ones are logged and labelled secondary
+  const adjusted = 'adjusted for the disputed label: precision 9/10, recall 9/15';
+  assert.ok(blindRun.toLowerCase().includes(adjusted), 'adjudication missing from the log');
+  assert.ok(readme.includes('Adjusted for the disputed label: precision 9/10, recall 9/15'));
+  assert.match(readme, /This is secondary; the raw fractions above are the headline/);
+  assert.ok(readme.includes('The blind set is now spent'));
 });
 
 test('README latency claim ("under 0.1 ms") holds in RESULTS.md', () => {
