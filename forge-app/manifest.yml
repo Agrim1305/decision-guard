@@ -125,6 +125,13 @@ permissions:
     - read:jira-work          # read the issue summary and description
     - search:confluence
 app:
+  rovo:
+    tag: dguard
+    description: Checks planned work against team decisions recorded in Confluence.
+    keywords:
+      - decisions
+      - precedent
+      - validation
   runtime:
     name: nodejs26.x
     memoryMB: 256
