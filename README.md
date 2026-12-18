@@ -91,7 +91,7 @@ computed from the audit log, one count per issue, with no extra UI and no notifi
 What is stored, for how long, and what is not: see [PRIVACY.md](PRIVACY.md). The index page lists only the decision pages the viewer can open, and only Jira site admins can re-index.
 
 - **Read-only scopes:** `read:jira-work`, `read:confluence-content.all`, `read:confluence-content.summary`,
-  `read:page:confluence`, `read:label:confluence`, `search:confluence`, plus `storage:app`. The app never writes to Jira or Confluence.
+  `read:page:confluence`, `read:label:confluence`, `read:confluence-space.summary` (Forge requires it for label events), `search:confluence`, plus `storage:app`. The app never writes to Jira or Confluence.
 - **Restricted decisions:** the panel and both MCP tools check, as the calling user, whether they can open the decision page.
   If they can't, the receipt shows only "A restricted decision may apply. Ask the decision owner." No title, owner or evidence.
   `search_decisions` ranks every match, drops the ones the user can't open, then returns the first 3, so a restricted decision neither appears nor shortens the list. If the permission check fails for any reason, it fails closed.
@@ -241,6 +241,13 @@ quotes holdout run 1 unedited, the claims test checks every README figure agains
 used to tune anything. Under the rule as it stood the agent stopped and the owner confirmed the plan complied. `AGENTS.md` now says
 what that exchange showed: ALREADY_DECIDED means confirm compliance in one line and continue, and only CONTRADICTS (or a restricted
 decision) stops the work for a human.
+
+## Found and fixed
+
+Bugs found by running the product, each fixed with a regression test.
+
+- **Labelling a page after creating it did not index it until the hourly sync.** Creating a page and then adding the `decision` label is how people normally make a decision page, and the app only learned about it an hour later. Two causes: label events were never delivered, because Forge requires `read:confluence-space.summary` for them and the app did not have it; and the handler skipped anything it did not handle without logging. A third was found while fixing it: a label change does not bump the page version, so removing the label hit the "same version, nothing to do" shortcut and the page stayed indexed. The hourly sync hid all of this by catching up an hour later, so the app looked right in every test that waited. Now label added indexes the page, label removed drops it, a label change skips the version shortcut, and every skipped event logs its reason. Verified on a dev site by creating a page, adding the label 15 s later, then removing it. The new scope is read-only, and existing installs have to accept the upgrade.
+- **Every check read the whole index, and the rebuild stalled on big sites.** Found by the scale benchmark and fixed: a cache hit now costs 2 KVS calls at any size and the rebuild resumes across invocations. Details in [eval/BENCHMARK.md](eval/BENCHMARK.md).
 
 ## Limits
 

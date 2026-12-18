@@ -13,9 +13,11 @@ const storage = readFileSync(join(here, 'fixtures/DEC-3.storage.html'), 'utf8');
 function site() {
   const s = { pages: new Map(), labels: new Map(), index: new Map(), logs: [], syncs: [] };
   s.create = (id, labels = []) => { s.pages.set(id, 1); s.labels.set(id, [...labels]); };
-  const indexPage = async (id, eventVersion) => {
+  // Mirrors the app: the same-version shortcut applies to page events, not to label events (relabel).
+  const indexPage = async (id, eventVersion, { relabel = false } = {}) => {
     const prev = s.index.get(id);
     if (eventVersion && isStale(prev, eventVersion)) return 'skipped';
+    if (!relabel && prev && isStale(prev, s.pages.get(id))) return 'skipped';
     const rec = buildRecord({
       page: { id, status: 'current', title: 'DEC-3: Primary database', version: { number: s.pages.get(id) }, body: { storage: { value: storage } }, _links: { base: 'https://x/wiki', webui: `/p/${id}` } },
       labels: s.labels.get(id) || [], now: 'now',

@@ -56,23 +56,25 @@ async function confluenceGet(path) {
 // Re-parse one page. Safe to call any number of times: pageId + version is the idempotency key.
 // eventVersion (from a trigger payload) lets us skip without any API call. versions: the rebuild's
 // VersionMap, which it flushes itself; without one (a page event) the single shard is read and written here.
-export async function indexPage(pageId, eventVersion, titleHint, versions) {
+export async function indexPage(pageId, eventVersion, titleHint, versions, { relabel = false } = {}) {
   const own = !versions;
   const vm = versions || versionMap();
   if (own) await vm.load(pageId);
   const done = async (outcome) => { if (own && vm.dirty.size) { await vm.flush(); await refreshStateFromShards(vm); } return outcome; };
   const prev = await kvs.get(pageKey(pageId));
   if (eventVersion && isStale(prev, eventVersion)) return 'skipped';
+  // relabel: a label was added or removed. That does not change the page version, so re-decide from the labels.
+  const same = (rec, v) => !relabel && isStale(rec, v);
   const now = new Date().toISOString();
   try {
     const page = await confluenceGet(route`/wiki/api/v2/pages/${pageId}?body-format=storage`);
     if (!page) { await kvs.delete(pageKey(pageId)); vm.delete(pageId); return done('removed'); }
     const v = page.version.number;
-    if (isStale(prev, v)) { vm.set(pageId, { v, s: prev.status, r: prev.decision ? 1 : 0 }); return done('skipped'); }
+    if (same(prev, v)) { vm.set(pageId, { v, s: prev.status, r: prev.decision ? 1 : 0 }); return done('skipped'); }
     const labelRes = await confluenceGet(route`/wiki/api/v2/pages/${pageId}/labels?limit=250`);
     const rec = buildRecord({ page, labels: (labelRes?.results || []).map((l) => l.name), now });
     // Re-read just before writing so a slower, older invocation cannot overwrite a newer version.
-    if (isStale(await kvs.get(pageKey(pageId)), v)) return 'skipped';
+    if (same(await kvs.get(pageKey(pageId)), v)) return 'skipped';
     if (rec.remove) { await kvs.delete(pageKey(pageId)); vm.delete(pageId); return done('removed'); }
     await kvs.set(pageKey(pageId), rec);
     vm.set(pageId, { v, s: rec.status, r: rec.decision ? 1 : 0 });

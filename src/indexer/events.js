@@ -3,7 +3,7 @@
 // Every event ends in exactly one logged line: either what happened to the page, or why it was
 // skipped. Nothing is dropped silently.
 //
-// deps: indexPage(pageId, eventVersion) -> outcome string, recordSync(ok, error?), log(line)
+// deps: indexPage(pageId, eventVersion, { relabel }) -> outcome string, recordSync(ok, error?), log(line)
 const VERSIONED = /:(created|updated):page$/; // only these carry a trustworthy version in the payload
 const LABEL = /:(added|removed):label$/;
 
@@ -16,7 +16,8 @@ export async function handleContentEvent(event, { indexPage, recordSync, log }) 
   // Label events: the page's labels are re-read, so "added" indexes it if it now carries the decision
   // label and "removed" drops it if it no longer does. Both are the same re-read-and-decide path.
   const version = VERSIONED.test(type) ? content.version?.number : undefined;
-  const outcome = await indexPage(content.id, version);
+  // A label change does not bump the page version, so the "same version, nothing to do" shortcut must not apply.
+  const outcome = await indexPage(content.id, version, { relabel: LABEL.test(type) });
   const why = LABEL.test(type) ? ` (label ${event.label?.name ?? '?'})` : '';
   log(`indexer ${type} page ${content.id} v${version ?? '?'}${why} -> ${outcome}`);
   if (outcome === 'failed') await recordSync(false, `page ${content.id} could not be indexed`);

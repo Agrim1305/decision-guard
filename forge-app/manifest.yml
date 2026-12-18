@@ -135,6 +135,7 @@ permissions:
     - read:confluence-content.summary
     - read:page:confluence    # v2 GET /pages/{id} (body, version)
     - read:label:confluence   # v2 GET /pages/{id}/labels
+    - read:confluence-space.summary  # required by Forge for label added/removed events (read-only)
     - read:jira-work          # read the issue summary and description
     - search:confluence
 app:
