@@ -25,6 +25,13 @@ const AUTH = 'Basic ' + Buffer.from(`${ATLASSIAN_EMAIL}:${ATLASSIAN_API_TOKEN}`)
 // Which dev.json tickets become Jira issues: 4 conflicts, 1 already-decided, 5 clean (incl. adversarial twins).
 const SAMPLE_TICKETS = ['D01', 'D07', 'D12', 'D17', 'D06', 'D04', 'D05', 'D15', 'D20', 'D40'];
 
+// Extra realistic tickets that contradict DEC-1, so the drift signal (3+ in 30 days) can be shown.
+// Not from eval/dev.json: they are demo data only and must never feed tuning.
+const EXTRA_TICKETS = [
+  { id: 'X01', summary: 'Move transcription to on-prem Whisper for privacy' },
+  { id: 'X02', summary: 'Run Whisper locally for offline meetings' },
+];
+
 // ---- tiny HTTP helper: JSON in/out, retries 429/5xx, error text never includes headers ----
 async function api(method, url, body, { allow404 = false } = {}) {
   for (let attempt = 0; ; attempt++) {
@@ -156,6 +163,14 @@ async function seedJira() {
       },
     });
     log(`  created  ${r.key}  ${t.summary}  (expected ${t.expected})`);
+  }
+  for (const t of EXTRA_TICKETS) {
+    if (have.has(`dg-${t.id}`)) { log(`  exists   ${t.id}  ${t.summary}`); continue; }
+    if (!write(`create issue ${t.id}: ${t.summary}`)) continue;
+    const r = await api('POST', '/rest/api/3/issue', {
+      fields: { project: { key: JIRA_PROJECT_KEY }, issuetype: { name: 'Task' }, summary: t.summary, labels: ['dg-seed', `dg-${t.id}`] },
+    });
+    log(`  created  ${r.key}  ${t.summary}  (demo, expected CONTRADICTS DEC-1)`);
   }
 }
 
