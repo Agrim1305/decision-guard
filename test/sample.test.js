@@ -202,7 +202,10 @@ test('search results carry linkText, link, and scope/excludes when present; samp
 test('the agent prompt requires linkText, Scope and Excludes in search answers', async () => {
   const { readFileSync } = await import('node:fs');
   const m = readFileSync(new URL('../forge-app/manifest.yml', import.meta.url), 'utf8');
-  assert.match(m, /always use the linkText field as its link text/);
+  assert.match(m, /write its name as plain text first using the linkText field/);
+  assert.match(m, /then the URL on its own line labelled Source/);
+  assert.match(m, /In sample mode never use the phrase recorded team decision/);
+  assert.match(m, /sample decision DEC-1/);
   assert.match(m, /always include Scope and Excludes when present/);
   assert.match(m, /sample label and the plain-text owner rule to search results/);
 });
