@@ -32,3 +32,21 @@ test('panel view carries the freshness line, failure replacing it', async () => 
   await store.kv.set(SYNC_KEY, { ok: false, at: now, lastOkAt: null, error: 'Confluence 403' });
   assert.match((await panelView(deps, { issueId: '1', issueKey: 'X-1' })).freshness, /^Decisions sync failed: Confluence 403/);
 });
+
+test('a site with no meta:sync is backfilled from its last completed full rebuild', async () => {
+  const { syncOrBackfill } = await import('../src/check/freshness.js');
+  const rebuild = { finishedAt: '2026-12-18T04:35:00.000Z', found: 15 };
+  const at = Date.parse(rebuild.finishedAt);
+  assert.deepEqual(syncOrBackfill(undefined, rebuild), { ok: true, at, lastOkAt: at, error: null });
+  assert.equal(describeSync(syncOrBackfill(undefined, rebuild), at + 12 * min), 'Decisions last synced 12 min ago');
+  const real = { ok: false, at: 5, lastOkAt: 1, error: 'x' };
+  assert.equal(syncOrBackfill(real, rebuild), real);              // a real sync record always wins
+  assert.equal(syncOrBackfill(undefined, { requestedAt: 'T' }), undefined); // requested, never finished
+  assert.equal(syncOrBackfill(undefined, undefined), undefined);
+
+  // End to end through the panel: only meta:rebuild exists.
+  const store = makeStore();
+  const deps = { ...makeDeps(store, { text: 'Add CSV export' }), now: () => at + 4 * min };
+  await store.kv.set('meta:rebuild', rebuild);
+  assert.equal((await panelView(deps, { issueId: '1', issueKey: 'X-1' })).freshness, 'Decisions last synced 4 min ago');
+});

@@ -18,3 +18,11 @@ export function describeSync(sync, now = Date.now()) {
   const last = sync.lastOkAt ? ` Last successful sync: ${ago(now - sync.lastOkAt)}.` : '';
   return `Decisions sync failed: ${sync.error}.${last}`;
 }
+
+// Sites indexed before meta:sync existed have no sync record. Their last completed full rebuild
+// (meta:rebuild.finishedAt) is the same fact, so use it. A page event alone is not a full sync.
+export function syncOrBackfill(sync, rebuildMeta) {
+  if (sync) return sync;
+  const at = Date.parse(rebuildMeta?.finishedAt);
+  return Number.isFinite(at) ? { ok: true, at, lastOkAt: at, error: null } : undefined;
+}

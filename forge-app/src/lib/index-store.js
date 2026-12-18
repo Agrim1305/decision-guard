@@ -4,13 +4,13 @@ import api, { route } from '@forge/api';
 import { kvs, WhereConditions } from '@forge/kvs';
 import { Queue } from '@forge/events';
 import { recordSyncValue } from '../../../src/check/freshness.js';
-import { SYNC_KEY, pickDecisions } from '../../../src/check/service.js';
-import { describeSync } from '../../../src/check/freshness.js';
+import { SYNC_KEY, REBUILD_KEY, pickDecisions } from '../../../src/check/service.js';
+import { describeSync, syncOrBackfill } from '../../../src/check/freshness.js';
 import { SAMPLE_BANNER } from '../../../src/sample/index.js';
 import { timed } from '../../../src/check/timing.js';
-import { buildRecord, failedRecord, staleIds, isStale, pageKey, DECISION_LABEL } from '../../../src/indexer/record.js';
+import { buildRecord, failedRecord, staleIds, needsRebuild, isStale, pageKey, DECISION_LABEL } from '../../../src/indexer/record.js';
 
-const META_KEY = 'meta:rebuild';
+const META_KEY = REBUILD_KEY;
 export const GEN_KEY = 'meta:gen';
 // Last sync outcome, shown in the panel footer and on the index page.
 export const recordSync = async (ok, error) =>
@@ -119,10 +119,11 @@ export async function requestReindex() {
   await reindexQueue.push({ body: { reason: 'requested' } });
 }
 
-// First run: nothing has ever been requested or built, so queue a rebuild once.
+// Queue a rebuild if none has ever completed (and none was requested recently). Called on
+// every uncached check, so a site that only ever saw page events still gets a full index.
 export async function ensureIndexed() {
   const meta = await timed('storage', () => kvs.get(META_KEY));
-  if (!meta) await requestReindex();
+  if (needsRebuild(meta, Date.now())) await requestReindex();
 }
 
 // Index status for the UI / health: counts, per-page rows, and the decisions the engine should load.
@@ -131,7 +132,7 @@ export async function indexStatus() {
   const count = (s) => records.filter((r) => r.status === s).length;
   return {
     indexed: count('ok'), malformed: count('malformed'), failed: count('failed'),
-    freshness: describeSync(sync),
+    freshness: describeSync(syncOrBackfill(sync, meta)),
     sample: pickDecisions(records).sample, banner: SAMPLE_BANNER,
     lastIndexedAt: records.map((r) => r.indexedAt).sort().pop() || null,
     rebuild: meta || null,

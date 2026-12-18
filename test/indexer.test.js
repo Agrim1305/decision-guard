@@ -65,3 +65,13 @@ test('failedRecord keeps the last good decision', () => {
   // First-ever attempt fails: the title still comes from the hint (CQL result).
   assert.equal(failedRecord(null, '9', 'HTTP 401', 'T', 'DEC-9: X').title, 'DEC-9: X');
 });
+
+test('needsRebuild: until one full rebuild finishes, request again once the last request is stale', async () => {
+  const { needsRebuild, REBUILD_RETRY_MS } = await import('../src/indexer/record.js');
+  const now = 10_000_000_000_000;
+  const iso = (ms) => new Date(ms).toISOString();
+  assert.equal(needsRebuild(undefined, now), true);                                  // never requested (e.g. page events only)
+  assert.equal(needsRebuild({ requestedAt: iso(now - 60_000) }, now), false);         // requested a minute ago
+  assert.equal(needsRebuild({ requestedAt: iso(now - REBUILD_RETRY_MS - 1) }, now), true); // request lost or failed
+  assert.equal(needsRebuild({ finishedAt: iso(now - 1000) }, now), false);            // a full rebuild has finished
+});

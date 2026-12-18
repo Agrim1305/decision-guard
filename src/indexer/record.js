@@ -46,3 +46,9 @@ export const staleIds = (foundIds, records) => {
   const found = new Set(foundIds);
   return records.map((r) => r.pageId).filter((id) => !found.has(id));
 };
+
+// A full rebuild must complete at least once: page events alone leave a partial index. Re-request
+// one if none has finished and the last request is old enough to have failed or been lost.
+export const REBUILD_RETRY_MS = 10 * 60 * 1000;
+export const needsRebuild = (meta, now) => !meta?.finishedAt
+  && !(Date.parse(meta?.requestedAt) > now - REBUILD_RETRY_MS);

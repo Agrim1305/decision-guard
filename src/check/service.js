@@ -9,16 +9,22 @@ import { present, statusFor, forAgent, revealsDecision, ADVISORY } from './prese
 import { driftNote } from './drift.js';
 import { withOriginalTerms } from './terms.js';
 import { sampleDecisions, SAMPLE_BANNER } from '../sample/index.js';
-import { describeSync } from './freshness.js';
+import { describeSync, syncOrBackfill } from './freshness.js';
 
+// Bump RECEIPT_VERSION whenever receipt logic or its shape changes (anything that makes an old cached
+// answer wrong), so entries written by older code are never reused. MATCHER_VERSION covers the engine only.
+export const RECEIPT_VERSION = 2;
 export const GEN_KEY = 'meta:gen';
+export const REBUILD_KEY = 'meta:rebuild';
 export const SYNC_KEY = 'meta:sync';
 const sha = (s) => createHash('sha256').update(s).digest('hex');
 
 // Real decisions win outright. Samples are used only when there is nothing real to check against;
 // malformed pages and pages with no stored decision do not count as real.
+const realDecisions = (records) => records.filter((r) => (r.status === 'ok' || r.status === 'failed') && r.decision).map((r) => r.decision);
+
 export function pickDecisions(records) {
-  const real = records.filter((r) => (r.status === 'ok' || r.status === 'failed') && r.decision).map((r) => r.decision);
+  const real = realDecisions(records);
   return real.length ? { decisions: real, sample: false } : { decisions: sampleDecisions(), sample: true };
 }
 
@@ -31,19 +37,21 @@ async function canOpen(deps, decisionId, records) {
   try { return !!(await deps.canOpenPage(rec.pageId)); } catch { return false; }
 }
 
-// Cached by issue + content hash. The hash covers the matcher version and the index generation
-// (bumped on every index write), so a decision change, or the switch between sample and real
-// decisions, invalidates old answers.
+// Cache key: everything an answer depends on. Matcher and receipt versions, sample vs real mode,
+// the index generation (bumped on every index write) and the ticket text.
+export const cacheHash = ({ gen, sample, text, receiptVersion = RECEIPT_VERSION }) =>
+  sha(`${MATCHER_VERSION}|${receiptVersion}|${sample ? 'sample' : 'real'}|${gen || 0}|${text}`);
+
 export async function checkIssue(deps, { issueId, issueKey }) {
-  const [text, gen] = await Promise.all([deps.fetchText(), deps.kv.get(GEN_KEY)]);
-  const hash = sha(`${MATCHER_VERSION}|${gen || 0}|${text}`);
+  const [text, gen, records] = await Promise.all([deps.fetchText(), deps.kv.get(GEN_KEY), deps.listRecords()]);
+  const { decisions, sample } = pickDecisions(records);
+  const hash = cacheHash({ gen, sample, text });
   const key = `check:${issueId}`;
   const cached = await deps.kv.get(key);
   deps.onCache?.(cached?.hash === hash);
   if (cached?.hash === hash) return { receipt: cached.receipt, sample: !!cached.sample, cached: true };
 
-  const { decisions, sample } = pickDecisions(await deps.listRecords());
-  if (sample) await deps.ensureIndexed(); // first run: start the real index while samples answer
+  await deps.ensureIndexed(); // a full index must complete at least once, whatever answers meanwhile
   const receipt = withOriginalTerms(buildEngine(decisions).checkChange(text), text);
   await deps.kv.set(key, { hash, receipt, sample, at: deps.now() }, { ttl: { unit: 'DAYS', value: 30 } });
   if (!sample) await deps.writeAudit(issueKey, receipt); // samples must not feed the drift signal
@@ -61,8 +69,9 @@ export async function viewOf(deps, { receipt, sample }) {
 }
 
 export async function panelView(deps, args) {
-  const [view, sync] = await Promise.all([checkIssue(deps, args).then((r) => viewOf(deps, r)), deps.kv.get(SYNC_KEY)]);
-  return { ...view, freshness: describeSync(sync, deps.now()) };
+  const [view, sync, rebuild] = await Promise.all([
+    checkIssue(deps, args).then((r) => viewOf(deps, r)), deps.kv.get(SYNC_KEY), deps.kv.get(REBUILD_KEY)]);
+  return { ...view, freshness: describeSync(syncOrBackfill(sync, rebuild), deps.now()) };
 }
 
 // Lozenge: no user, so only the class is shown, never a decision.
@@ -74,7 +83,7 @@ export async function lozenge(deps, args) {
 // MCP / Rovo: free text, no cache. Same engine, permission rule and audit as the panel.
 export async function agentCheck(deps, text) {
   const { decisions, sample } = pickDecisions(await deps.listRecords());
-  if (sample) await deps.ensureIndexed();
+  await deps.ensureIndexed();
   const receipt = withOriginalTerms(buildEngine(decisions).checkChange(text), text);
   if (!sample) await deps.writeAudit(`mcp:${sha(text).slice(0, 12)}`, receipt);
   return forAgent(await viewOf(deps, { receipt, sample }));
@@ -86,7 +95,7 @@ export async function agentCheck(deps, text) {
 export async function agentSearch(deps, query) {
   const records = await deps.listRecords();
   const { decisions, sample } = pickDecisions(records);
-  if (sample) await deps.ensureIndexed();
+  await deps.ensureIndexed();
   const hits = buildEngine(decisions).searchDecisions(query, 50);
   const link = new Map(decisions.map((d) => [d.id, d.source?.url || null]));
   const open = sample ? hits.map(() => true) : await Promise.all(hits.map((h) => canOpen(deps, h.id, records)));

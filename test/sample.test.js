@@ -75,3 +75,41 @@ test('(e) sample mode turns off once a real decision is indexed, even with a cac
   assert.equal(after.state, 'quiet'); // the sample DEC-1 no longer alerts
   assert.equal(after.banner, undefined);
 });
+
+test('cache written before a receipt-logic change (or by older code) is not reused', async () => {
+  const { cacheHash, RECEIPT_VERSION, GEN_KEY } = await import('../src/check/service.js');
+  const store = makeStore();
+  const text = 'Switch STT to self-hosted Whisper';
+  const gen = await store.kv.get(GEN_KEY);
+  const staleQuiet = { classification: 'NO_MATCH', alert: false, matched: [], candidates: [] }; // what old logic wrongly said
+  const { createHash } = await import('node:crypto');
+  const { MATCHER_VERSION } = await import('../src/matcher/index.js');
+
+  const entries = {
+    'previous receipt version': cacheHash({ gen, sample: true, text, receiptVersion: RECEIPT_VERSION - 1 }),
+    // the key format that shipped before receipt versions and mode existed
+    'legacy key format': createHash('sha256').update(`${MATCHER_VERSION}|${gen}|${text}`).digest('hex'),
+  };
+  for (const [name, hash] of Object.entries(entries)) {
+    await store.kv.set('check:1', { hash, receipt: staleQuiet, sample: false });
+    const deps = makeDeps(store, { text });
+    let hit;
+    deps.onCache = (h) => { hit = h; };
+    const v = await panelView(deps, { issueId: '1', issueKey: 'X-1' });
+    assert.equal(hit, false, `${name} entry must be a miss`);
+    assert.equal(v.state, 'review', name);
+    assert.equal(v.decision.id, 'DEC-1');
+  }
+});
+
+test('a cached sample answer is not reused once the mode is real, even if the generation did not change', async () => {
+  const store = makeStore();
+  const deps = makeDeps(store, { text: 'Switch STT to self-hosted Whisper' });
+  assert.equal((await panelView(deps, { issueId: '3', issueKey: 'X-3' })).sample, true);
+  store.records.push(okRecord({ ...seedDecisions()[5], id: 'DEC-60' }, 'p60')); // no store.bump()
+  let hit;
+  deps.onCache = (h) => { hit = h; };
+  const v = await panelView(deps, { issueId: '3', issueKey: 'X-3' });
+  assert.equal(hit, false);
+  assert.equal(v.sample, undefined);
+});
