@@ -8,7 +8,8 @@
     "test": "node --test test/*.test.js",
     "eval": "node eval/run.js",
     "eval:dev": "node eval/run.js --dev",
-    "eval:blind": "node eval/run.js --blind"
+    "eval:blind": "node eval/run.js --blind",
+    "gen:sample": "node scripts/gen-sample.js"
   },
   "engines": {
     "node": ">=22"

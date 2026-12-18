@@ -13,6 +13,8 @@ const Row = ({ label, children }) => (
   </Stack>
 );
 
+const SampleTag = () => <Tag text="Sample" />;
+
 const Review = ({ v }) => {
   const d = v.decision;
   return (
@@ -24,6 +26,7 @@ const Review = ({ v }) => {
             : 'This work may conflict with a recorded team decision.'}
         </Text>
         <Row label="Decision">
+          {v.sample && <SampleTag />}
           {d.link ? <Link href={d.link} openNewTab>{d.id}: {d.title}</Link> : <Text>{d.id}: {d.title}</Text>}
         </Row>
         <Inline space="space.200" shouldWrap>
@@ -57,16 +60,20 @@ const App = () => {
   }, [issue?.id, issue?.key]);
 
   if (!v) return <Inline space="space.100"><Spinner size="small" /><Text>Checking decisions...</Text></Inline>;
-  if (v.state === 'review') return <Review v={v} />;
-  if (v.state === 'restricted') return <SectionMessage appearance="warning" title="Review suggested"><Text>{v.message}</Text></SectionMessage>;
-  if (v.state === 'indexing') return <Text>Decision Guard is indexing your decisions. Reopen this issue in a minute.</Text>;
   if (v.state === 'error') return <SectionMessage appearance="error"><Text>{v.message}</Text></SectionMessage>;
+  const banner = v.sample && <SectionMessage appearance="information"><Text>{v.banner}</Text></SectionMessage>;
+  if (v.state === 'review') return <Stack space="space.100">{banner}<Review v={v} /></Stack>;
+  if (v.state === 'restricted') return <SectionMessage appearance="warning" title="Review suggested"><Text>{v.message}</Text></SectionMessage>;
   return (
     <Stack space="space.100">
+      {banner}
       <Inline space="space.100"><Lozenge>No conflicts</Lozenge></Inline>
       <Text>No conflicts with recorded decisions.</Text>
       {v.related && (
-        <Text>Related: {v.related.link ? <Link href={v.related.link} openNewTab>{v.related.id}: {v.related.title}</Link> : `${v.related.id}: ${v.related.title}`}</Text>
+        <Inline space="space.100" alignBlock="center">
+          {v.sample && <SampleTag />}
+          <Text>Related: {v.related.link ? <Link href={v.related.link} openNewTab>{v.related.id}: {v.related.title}</Link> : `${v.related.id}: ${v.related.title}`}</Text>
+        </Inline>
       )}
     </Stack>
   );
