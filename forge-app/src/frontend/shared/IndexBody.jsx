@@ -60,7 +60,9 @@ export const IndexBody = () => {
       {note && <Text>{note}</Text>}
       {s?.unchecked && <Text>Could not check your Confluence permissions, so no pages are listed.</Text>}
       {s && !s.unchecked && s.hidden > 0 && <Text>{rows.length} shown, others hidden by your Confluence permissions.</Text>}
-      <DynamicTable head={head} rows={rows} />
+      {s?.sample && !s.unchecked && rows.length === 0
+        ? <Text>No decision pages yet. The panel is using the sample decisions.</Text>
+        : <DynamicTable head={head} rows={rows} />}
     </Stack>
   );
 };
