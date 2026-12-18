@@ -251,3 +251,4 @@ decision) stops the work for a human.
 - The MCP check is advisory: an agent can ignore the receipt.
 - Scale: the index is loaded from KVS when a container starts and after any index change (200 round trips at 10,000 decisions), which breaks the 25 s UI limit at about 6,300 decisions; the fix (a pre-built index in chunks) is named in `eval/BENCHMARK.md` and not built. The KVS query page size is our own 50; the platform maximum is not documented on the limits page.
 - The benchmark is synthetic and its KVS timings are estimated from the app's own logs on a 15-record install, so they are a lower bound.
+- The re-decide reminder (ALREADY_DECIDED) can fire on a single weak shared term, for example the word "output" matching a text-to-speech decision. That is why it reminds and does not block: confirm the plan complies and continue.
