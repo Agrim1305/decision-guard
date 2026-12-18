@@ -5,6 +5,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseDecision, buildEngine } from '../src/matcher/index.js';
 import { present, statusFor, RESTRICTED_MESSAGE } from '../src/check/present.js';
+import { originalTerms, withOriginalTerms } from '../src/check/terms.js';
 import { adfToText, issueText } from '../src/jira/adf-text.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -57,4 +58,12 @@ test('adfToText keeps sentence boundaries; issueText joins summary and descripti
 
 test('statusFor is quiet for non-alerts', () => {
   assert.equal(statusFor({ alert: false }).value.label, 'No conflicts');
+});
+
+test('matched terms are the ticket\'s own words, not internal tokens', () => {
+  const text = 'Switch STT to self-hosted Whisper to cut costs';
+  const r = withOriginalTerms(engine.checkChange(text), text);
+  assert.deepEqual(r.matched, ['self-hosted', 'Whisper']);
+  assert.deepEqual(originalTerms('We use Postgres', ['postgresql', 'database']), ['Postgres']); // unwritten concepts dropped
+  assert.deepEqual(originalTerms('', ['x']), []);
 });

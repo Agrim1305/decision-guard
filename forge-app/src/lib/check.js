@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import { buildEngine, MATCHER_VERSION } from '../../../src/matcher/index.js';
 import { issueText } from '../../../src/jira/adf-text.js';
 import { present, statusFor } from '../../../src/check/present.js';
+import { withOriginalTerms } from '../../../src/check/terms.js';
 import { loadDecisions, listRecords, ensureIndexed, GEN_KEY } from './index-store.js';
 
 const AUDIT_DAYS = 90;
@@ -32,7 +33,7 @@ export async function getReceipt(who, { issueId, issueKey }) {
   const decisions = await loadDecisions();
   if (!decisions.length) { await ensureIndexed(); return { indexing: true }; }
 
-  const receipt = buildEngine(decisions).checkChange(text);
+  const receipt = withOriginalTerms(buildEngine(decisions).checkChange(text), text);
   await kvs.set(cacheKey, { hash, receipt, at: Date.now() }, { ttl: { unit: 'DAYS', value: 30 } });
   await writeAudit(issueKey, receipt);
   return { receipt, cached: false };
