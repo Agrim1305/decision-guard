@@ -1,0 +1,60 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseDecision, buildEngine } from '../src/matcher/index.js';
+import { present, statusFor, RESTRICTED_MESSAGE } from '../src/check/present.js';
+import { adfToText, issueText } from '../src/jira/adf-text.js';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const decisions = readdirSync(join(root, 'seed/decisions')).sort().map((f) => {
+  const d = parseDecision(readFileSync(join(root, 'seed/decisions', f), 'utf8')).decision;
+  d.source = { url: `https://x/wiki/${d.id}` };
+  return d;
+});
+const engine = buildEngine(decisions);
+const view = (summary, canSee) => present(engine.checkChange(issueText({ summary })), canSee);
+
+test('VOX-1 (conflict) shows an amber review with the full receipt', () => {
+  const v = view('Switch STT to self-hosted Whisper to cut costs');
+  assert.equal(v.state, 'review');
+  assert.equal(v.status.value.label, 'Review suggested');
+  assert.equal(v.status.value.type, 'moved');
+  assert.equal(v.decision.id, 'DEC-1');
+  assert.ok(v.decision.owner && v.decision.date && v.decision.link);
+  assert.ok(v.matched.length && v.evidence && v.verify);
+});
+
+test('VOX-9 (branch protection, implements the decision) stays quiet', () => {
+  const v = view('Set up a branch protection rule requiring one review on main');
+  assert.equal(v.state, 'quiet');
+  assert.equal(v.status.value.label, 'No conflicts');
+});
+
+test('ALREADY_DECIDED is amber too (VOX-5)', () => {
+  const v = view('Evaluate alternative speech-to-text vendors');
+  assert.equal(v.state, 'review');
+  assert.equal(v.classification, 'ALREADY_DECIDED');
+});
+
+test('a user who cannot open the decision page sees no details', () => {
+  const v = view('Switch STT to self-hosted Whisper to cut costs', false);
+  assert.deepEqual(Object.keys(v).sort(), ['message', 'state', 'status']);
+  assert.equal(v.message, RESTRICTED_MESSAGE);
+  assert.equal(JSON.stringify(v).includes('DEC-1'), false);
+});
+
+test('adfToText keeps sentence boundaries; issueText joins summary and description', () => {
+  const adf = { type: 'doc', content: [
+    { type: 'paragraph', content: [{ type: 'text', text: 'Use Whisper' }, { type: 'hardBreak' }, { type: 'text', text: 'locally' }] },
+    { type: 'bulletList', content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'cheap' }] }] }] },
+  ] };
+  assert.equal(adfToText(adf).replace(/\n+/g, '|'), 'Use Whisper|locally|cheap|');
+  assert.equal(issueText({ summary: 'S', description: adf }).startsWith('S\nUse Whisper'), true);
+  assert.equal(issueText({ summary: 'S', description: null }), 'S');
+});
+
+test('statusFor is quiet for non-alerts', () => {
+  assert.equal(statusFor({ alert: false }).value.label, 'No conflicts');
+});

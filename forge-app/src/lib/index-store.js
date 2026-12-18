@@ -6,6 +6,8 @@ import { Queue } from '@forge/events';
 import { buildRecord, failedRecord, isStale, pageKey, DECISION_LABEL } from '../../../src/indexer/record.js';
 
 const META_KEY = 'meta:rebuild';
+export const GEN_KEY = 'meta:gen';
+const bumpGen = () => kvs.set(GEN_KEY, Date.now());
 const reindexQueue = new Queue({ key: 'reindex' });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -32,14 +34,15 @@ export async function indexPage(pageId, eventVersion, titleHint) {
   const now = new Date().toISOString();
   try {
     const page = await confluenceGet(route`/wiki/api/v2/pages/${pageId}?body-format=storage`);
-    if (!page) { await kvs.delete(pageKey(pageId)); return 'removed'; }
+    if (!page) { await kvs.delete(pageKey(pageId)); await bumpGen(); return 'removed'; }
     if (isStale(prev, page.version.number)) return 'skipped';
     const labelRes = await confluenceGet(route`/wiki/api/v2/pages/${pageId}/labels?limit=250`);
     const rec = buildRecord({ page, labels: (labelRes?.results || []).map((l) => l.name), now });
     // Re-read just before writing so a slower, older invocation cannot overwrite a newer version.
     if (isStale(await kvs.get(pageKey(pageId)), page.version.number)) return 'skipped';
-    if (rec.remove) { await kvs.delete(pageKey(pageId)); return 'removed'; }
+    if (rec.remove) { await kvs.delete(pageKey(pageId)); await bumpGen(); return 'removed'; }
     await kvs.set(pageKey(pageId), rec);
+    await bumpGen();
     return rec.status;
   } catch (e) {
     await kvs.set(pageKey(pageId), failedRecord(prev, pageId, e.message, now, titleHint));
@@ -70,7 +73,7 @@ export async function rebuildAll() {
   for (const p of found) results[await indexPage(p.id, p.version, p.title)]++;
   const ids = new Set(found.map((p) => p.id));
   for (const rec of await listRecords()) {
-    if (!ids.has(rec.pageId)) { await kvs.delete(pageKey(rec.pageId)); results.removed++; }
+    if (!ids.has(rec.pageId)) { await kvs.delete(pageKey(rec.pageId)); await bumpGen(); results.removed++; }
   }
   await kvs.set(META_KEY, { finishedAt: new Date().toISOString(), found: found.length, results });
   return results;

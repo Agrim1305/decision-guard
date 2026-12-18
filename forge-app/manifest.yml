@@ -15,6 +15,22 @@ modules:
       render: native
       title: Issue panel
       icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+  jira:issueContext:
+    # Main surface: sidebar panel whose lozenge shows the result without opening it.
+    - key: jira-issue-context
+      resource: main-ui-kit/entry
+      resolver:
+        function: resolver-2
+      render: native
+      title: Decision Guard
+      label: Decision Guard
+      status:
+        type: lozenge
+        value:
+          label: Checking
+          type: default
+      dynamicProperties:
+        function: status-fn
   rovo:mcp:
     - key: decision-guard-mcp
       name: Decision Guard
@@ -72,6 +88,8 @@ modules:
       handler: global-ui.handler
     - key: resolver-2
       handler: jira-issue-panel.handler
+    - key: status-fn
+      handler: jira-status.dynamicStatus
 resources:
   - key: main
     path: src/frontend/main/global-ui.jsx
@@ -88,6 +106,7 @@ permissions:
     - read:confluence-content.summary
     - read:page:confluence    # v2 GET /pages/{id} (body, version)
     - read:label:confluence   # v2 GET /pages/{id}/labels
+    - read:jira-work          # read the issue summary and description
     - search:confluence
 app:
   runtime:
