@@ -1,0 +1,25 @@
+{
+  "note": "Holdout set. Written before any matcher code existed and frozen in the first commit. Never edit after that commit. Written by the same author as the rules, so it is not fully blind; see eval/BLIND_HOLDOUT_PROMPT.md to generate a truly blind set.",
+  "tickets": [
+    {"id": "H01", "summary": "Swap our live captions over to OpenAI Whisper running on a GPU box", "expected": "CONTRADICTS", "decision": "DEC-1", "tags": ["paraphrase"]},
+    {"id": "H02", "summary": "Let users create an account with email and password stored in our users table", "expected": "CONTRADICTS", "decision": "DEC-2", "tags": ["constraint", "paraphrase"]},
+    {"id": "H03", "summary": "Move meeting notes collection to MongoDB Atlas", "expected": "CONTRADICTS", "decision": "DEC-3", "tags": ["explicit"]},
+    {"id": "H04", "summary": "Use MongoDB to store raw product analytics events", "expected": "NONE", "decision": null, "tags": ["scope", "adversarial"]},
+    {"id": "H05", "summary": "Hotfix process: allow pushing straight to master for P1 incidents", "expected": "CONTRADICTS", "decision": "DEC-4", "tags": ["paraphrase"]},
+    {"id": "H06", "summary": "Spike: pick the best speech recognition provider for Q1", "expected": "ALREADY_DECIDED", "decision": "DEC-1", "tags": ["redecide", "paraphrase"]},
+    {"id": "H07", "summary": "Train a custom summarisation model on our meeting transcripts", "expected": "CONTRADICTS", "decision": "DEC-5", "tags": ["paraphrase"]},
+    {"id": "H08", "summary": "Add retry with backoff to the Deepgram websocket reconnect", "expected": "NONE", "decision": null, "tags": ["implements-chosen", "adversarial"]},
+    {"id": "H09", "summary": "Migrate the settings page to Vue 3", "expected": "CONTRADICTS", "decision": "DEC-6", "tags": ["explicit"]},
+    {"id": "H10", "summary": "Keep meeting audio forever so users can re-listen", "expected": "CONTRADICTS", "decision": "DEC-7", "tags": ["paraphrase", "constraint"]},
+    {"id": "H11", "summary": "Start recording as soon as someone joins, skip the consent prompt", "expected": "CONTRADICTS", "decision": "DEC-7", "tags": ["paraphrase", "constraint"]},
+    {"id": "H12", "summary": "Stand up Elasticsearch and Kibana for production error logs", "expected": "CONTRADICTS", "decision": "DEC-8", "tags": ["paraphrase"]},
+    {"id": "H13", "summary": "Bring back Amazon Polly for the assistant's spoken answers", "expected": "CONTRADICTS", "decision": "DEC-10", "tags": ["superseded-trap"]},
+    {"id": "H14", "summary": "Tune Google WaveNet speaking rate for long replies", "expected": "NONE", "decision": null, "tags": ["implements-chosen"]},
+    {"id": "H15", "summary": "Evaluate Memcached vs Redis for response caching", "expected": "NONE", "decision": null, "tags": ["under-review"]},
+    {"id": "H16", "summary": "Write an ADR page explaining why MongoDB was rejected", "expected": "NONE", "decision": null, "tags": ["mention", "adversarial"]},
+    {"id": "H17", "summary": "Fix typo in the login page footer", "expected": "NONE", "decision": null, "tags": ["adversarial"]},
+    {"id": "H18", "summary": "Research which frontend framework to use for the mobile web app", "expected": "ALREADY_DECIDED", "decision": "DEC-6", "tags": ["redecide"]},
+    {"id": "H19", "summary": "Compare Auth0 and Clerk pricing to replace Supabase Auth", "expected": "CONTRADICTS", "decision": "DEC-2", "tags": ["reversal"]},
+    {"id": "H20", "summary": "Set up Sentry alerts for transcription failures", "expected": "NONE", "decision": null, "tags": ["implements-chosen", "adversarial"]}
+  ]
+}
