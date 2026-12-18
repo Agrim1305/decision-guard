@@ -1,6 +1,21 @@
-import { MATCHER_VERSION } from '../../src/matcher/index.js';
+// Rovo actions exposed as MCP tools (and to the Rovo agent). Thin wrappers: the engine, the
+// permission check and the audit all live in lib/check.js, shared with the Jira panel.
+import { checkChangeText, searchDecisionText } from './lib/check.js';
 
-export function ping(payload) {
-  console.log(`Payload: ${JSON.stringify(payload)}`);
-  return `Decision Guard is alive. Matcher ${MATCHER_VERSION}. You said: ${payload.message}`;
-}
+const MAX_CHARS = 4000;
+const asText = (v) => String(v ?? '').trim().slice(0, MAX_CHARS);
+
+// Tools return JSON text: easy for an agent to read, and exactly what Forge returns for strings.
+const run = (name, input, fn) => async (payload) => {
+  const text = asText(payload?.[input]);
+  if (!text) return JSON.stringify({ error: `Provide ${input}.` });
+  try {
+    return JSON.stringify(await fn(text), null, 2);
+  } catch (e) {
+    console.error(`${name} failed: ${e.message}`);
+    return JSON.stringify({ error: 'Decision Guard could not complete the check. Try again shortly.' });
+  }
+};
+
+export const checkChange = run('check_change', 'text', checkChangeText);
+export const searchDecisions = run('search_decisions', 'query', searchDecisionText);

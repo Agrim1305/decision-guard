@@ -67,3 +67,13 @@ test('matched terms are the ticket\'s own words, not internal tokens', () => {
   assert.deepEqual(originalTerms('We use Postgres', ['postgresql', 'database']), ['Postgres']); // unwritten concepts dropped
   assert.deepEqual(originalTerms('', ['x']), []);
 });
+
+test('forAgent drops the lozenge and adds a message and the advisory note', async () => {
+  const { forAgent, ADVISORY } = await import('../src/check/present.js');
+  const a = forAgent(view('Switch STT to self-hosted Whisper to cut costs'));
+  assert.equal(a.status, undefined);
+  assert.equal(a.decision.id, 'DEC-1');
+  assert.equal(a.advisory, ADVISORY);
+  assert.match(forAgent(view('Add CSV export for action items')).message, /No conflict/);
+  assert.equal(JSON.stringify(forAgent(view('Switch STT to self-hosted Whisper', false))).includes('DEC-1'), false);
+});

@@ -5,7 +5,7 @@ import { kvs } from '@forge/kvs';
 import { createHash } from 'node:crypto';
 import { buildEngine, MATCHER_VERSION } from '../../../src/matcher/index.js';
 import { issueText } from '../../../src/jira/adf-text.js';
-import { present, statusFor } from '../../../src/check/present.js';
+import { present, statusFor, forAgent, ADVISORY } from '../../../src/check/present.js';
 import { withOriginalTerms } from '../../../src/check/terms.js';
 import { loadDecisions, listRecords, ensureIndexed, GEN_KEY } from './index-store.js';
 
@@ -54,12 +54,18 @@ async function writeAudit(issueKey, receipt) {
 }
 
 // Can this user open the decision page? Fetched AS the user, so Confluence enforces its permissions.
-async function userCanSee(receipt) {
-  const rec = (await listRecords()).find((r) => r.decision?.id === receipt.decision.id);
+// Fails closed: any error (no user context, no consent, network) means "cannot see".
+async function canOpen(decisionId, records) {
+  const rec = records.find((r) => r.decision?.id === decisionId);
   if (!rec) return false;
-  const res = await api.asUser().requestConfluence(route`/wiki/api/v2/pages/${rec.pageId}`);
-  return res.ok;
+  try {
+    return (await api.asUser().requestConfluence(route`/wiki/api/v2/pages/${rec.pageId}`)).ok;
+  } catch (e) {
+    console.error(`permission check failed for ${decisionId}: ${e.message}`);
+    return false;
+  }
 }
+const userCanSee = async (receipt) => canOpen(receipt.decision.id, await listRecords());
 
 // What the panel shows for the current user.
 export async function panelView(args) {
@@ -75,4 +81,26 @@ export async function lozengeStatus(args) {
   return r.indexing
     ? { type: 'lozenge', value: { label: 'Indexing', type: 'default' } }
     : statusFor(r.receipt);
+}
+
+// MCP / Rovo tool: check free text (no Jira issue) as the calling user. Same engine, same
+// permission rule and same audit log as the panel. The audit key is a hash, never the text.
+export async function checkChangeText(text) {
+  const decisions = await loadDecisions();
+  if (!decisions.length) { await ensureIndexed(); return forAgent({ state: 'indexing' }); }
+  const receipt = withOriginalTerms(buildEngine(decisions).checkChange(text), text);
+  await writeAudit(`mcp:${sha(text).slice(0, 12)}`, receipt);
+  const needsCheck = receipt.decision && receipt.classification !== 'NO_MATCH';
+  return forAgent(present(receipt, needsCheck ? await userCanSee(receipt) : true));
+}
+
+// MCP / Rovo tool: top decisions for a query. Results the caller cannot open are dropped, not redacted,
+// so the existence of a restricted decision is not revealed here.
+export async function searchDecisionText(query) {
+  const [decisions, records] = await Promise.all([loadDecisions(), listRecords()]);
+  if (!decisions.length) { await ensureIndexed(); return forAgent({ state: 'indexing' }); }
+  const hits = buildEngine(decisions).searchDecisions(query, 3);
+  const link = new Map(decisions.map((d) => [d.id, d.source?.url || null]));
+  const open = await Promise.all(hits.map((h) => canOpen(h.id, records)));
+  return { results: hits.filter((_, i) => open[i]).map((h) => ({ ...h, link: link.get(h.id) })), advisory: ADVISORY };
 }
