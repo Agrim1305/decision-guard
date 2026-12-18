@@ -38,15 +38,23 @@ export function present(receipt, canSee = true, drift = null) {
 // plus a plain sentence and the advisory note. The agent explains this; it never re-decides it.
 export const ADVISORY = 'Advisory only: Decision Guard validates, it does not enforce. The decision owner or the team decides.';
 
+// Sample decisions ship with the app; they are not the team's records, and the wording must not say so.
+export const reviewHeadline = (classification, sample) => (classification === 'ALREADY_DECIDED'
+  ? 'This work may re-open a decision your team already made.'
+  : `This work may conflict with a${sample ? ' sample' : ' recorded team'} decision.`);
+export const quietHeadline = (sample) => (sample ? 'No conflicts with sample decisions.' : 'No conflicts with recorded decisions.');
+
 const MESSAGES = {
   review: 'This change may conflict with a recorded team decision. Review the receipt before proceeding.',
+  reviewSample: 'This change may conflict with a sample decision. Review the receipt before proceeding.',
   restricted: RESTRICTED_MESSAGE,
   indexing: 'Decision Guard is still indexing the team decisions. Try again in a minute.',
 };
 
 export function forAgent(view) {
   const { status, ...rest } = view; // eslint-disable-line no-unused-vars
-  const message = MESSAGES[view.state]
-    || (view.related ? `No conflict found. Related decision: ${view.related.id}.` : 'No conflict with any recorded decision.');
+  const message = (view.sample && view.state === 'review' && MESSAGES.reviewSample) || MESSAGES[view.state]
+    || (view.related ? `No conflict found. Related decision: ${view.related.id}.`
+      : `No conflict with any ${view.sample ? 'sample' : 'recorded'} decision.`);
   return { ...rest, message, advisory: ADVISORY };
 }

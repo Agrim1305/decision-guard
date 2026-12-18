@@ -209,3 +209,21 @@ test('the agent prompt requires linkText, Scope and Excludes in search answers',
   assert.match(m, /always include Scope and Excludes when present/);
   assert.match(m, /sample label and the plain-text owner rule to search results/);
 });
+
+test('no sample-mode output (panel, MCP check, MCP search, headlines) says "recorded team decision"', async () => {
+  const { reviewHeadline, quietHeadline } = await import('../src/check/present.js');
+  const panel = await panelView(makeDeps(makeStore(), { text: 'Switch STT to self-hosted Whisper' }), { issueId: '1', issueKey: 'X-1' });
+  const quiet = await panelView(makeDeps(makeStore(), { text: 'Add CSV export' }), { issueId: '2', issueKey: 'X-2' });
+  const check = await agentCheck(makeDeps(makeStore()), 'Switch STT to self-hosted Whisper');
+  const checkQuiet = await agentCheck(makeDeps(makeStore()), 'Add CSV export');
+  const search = await agentSearch(makeDeps(makeStore()), 'speech to text transcription');
+  assert.equal(panel.state, 'review');
+  const out = JSON.stringify([panel, quiet, check, checkQuiet, search, reviewHeadline('CONTRADICTS', true), reviewHeadline('ALREADY_DECIDED', true), quietHeadline(true)]);
+  assert.equal(/recorded team decision/i.test(out), false, out.match(/.{40}recorded team decision.{20}/i)?.[0]);
+  assert.match(check.message, /sample decision/);
+  assert.equal(reviewHeadline('CONTRADICTS', true), 'This work may conflict with a sample decision.');
+  // real mode unchanged
+  assert.equal(reviewHeadline('CONTRADICTS', false), 'This work may conflict with a recorded team decision.');
+  const real = await agentCheck(makeDeps(makeStore([okRecord(seedDecisions()[0], 'p1')])), 'Switch STT to self-hosted Whisper');
+  assert.match(real.message, /recorded team decision/);
+});

@@ -1,3 +1,4 @@
+import { reviewHeadline, quietHeadline } from '../../../../src/check/present.js';
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, {
   Button, Em, Inline, Link, Lozenge, SectionMessage, Spinner, Stack, Strong, Tag, TagGroup, Text, useProductContext,
@@ -36,9 +37,7 @@ const Review = ({ v }) => {
     <SectionMessage appearance="warning" title="Review suggested">
       <Stack space="space.150">
         <Text>
-          {v.classification === 'ALREADY_DECIDED'
-            ? 'This work may re-open a decision your team already made.'
-            : 'This work may conflict with a recorded team decision.'}
+          {reviewHeadline(v.classification, v.sample)}
         </Text>
         <Row label="Decision">
           {v.sample && <SampleTag />}
@@ -96,7 +95,7 @@ const Body = ({ v }) => {
     <Stack space="space.100">
       {banner}
       <Inline space="space.100"><Lozenge>No conflicts</Lozenge></Inline>
-      <Text>No conflicts with recorded decisions.</Text>
+      <Text>{quietHeadline(v.sample)}</Text>
       {v.related && (
         <Inline space="space.100" alignBlock="center">
           {v.sample && <SampleTag />}

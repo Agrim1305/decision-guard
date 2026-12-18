@@ -14,7 +14,7 @@ import { REBUILD_STALE_MS } from '../indexer/record.js';
 
 // Bump RECEIPT_VERSION whenever receipt logic or its shape changes (anything that makes an old cached
 // answer wrong), so entries written by older code are never reused. MATCHER_VERSION covers the engine only.
-export const RECEIPT_VERSION = 4; // 4: the cached entry carries the decision's page id; 3: sample links point to seed files
+export const RECEIPT_VERSION = 5; // 5: sample-mode wording says sample decision; 4: the cached entry carries the decision's page id; 3: sample links point to seed files
 // One meta key holds what a cache hit needs: { gen, sample }. gen changes on every index write;
 // sample says whether answers come from the bundled samples (no real decisions) or the real index.
 export const INDEX_KEY = 'meta:index';
