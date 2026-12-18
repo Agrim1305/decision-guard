@@ -160,3 +160,24 @@ test('a receipt cached before the link change is not reused; its sample link poi
   // And the same holds for every surface that returns a sample receipt.
   assert.match((await agentCheck(makeDeps(makeStore()), text)).decision.link, /\/seed\/decisions\/DEC-01\.md\?plain=1$/);
 });
+
+test('agent tool output in sample mode carries sample: true and the banner, for check and search', async () => {
+  const c = await agentCheck(makeDeps(makeStore()), 'Switch STT to self-hosted Whisper');
+  assert.equal(c.sample, true);
+  assert.ok(c.banner);
+  const s = await agentSearch(makeDeps(makeStore()), 'speech to text transcription');
+  assert.equal(s.sample, true);
+  assert.ok(s.results.length && s.results.every((r) => r.sample === true));
+  // and not in real mode
+  const real = await agentCheck(makeDeps(makeStore([okRecord(seedDecisions()[0], 'p1')])), 'Switch STT to self-hosted Whisper');
+  assert.equal(real.sample, undefined);
+});
+
+test('the Rovo agent prompt tells it to label samples and keep owner names as plain text', async () => {
+  const { readFileSync } = await import('node:fs');
+  const m = readFileSync(new URL('../forge-app/manifest.yml', import.meta.url), 'utf8');
+  assert.match(m, /field sample set to true/);
+  assert.match(m, /Sample decision \(this site has no decision pages yet\):/);
+  assert.match(m, /never call it a recorded team decision/);
+  assert.match(m, /owner names as plain text, never as links or mentions/);
+});
