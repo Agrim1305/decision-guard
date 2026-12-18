@@ -4,20 +4,37 @@ import api, { route } from '@forge/api';
 import { kvs, WhereConditions } from '@forge/kvs';
 import { Queue } from '@forge/events';
 import { recordSyncValue } from '../../../src/check/freshness.js';
-import { SYNC_KEY, REBUILD_KEY, pickDecisions } from '../../../src/check/service.js';
-import { describeSync, syncOrBackfill } from '../../../src/check/freshness.js';
+import { SYNC_KEY, REBUILD_KEY, INDEX_KEY, pickDecisions } from '../../../src/check/service.js';
+import { describeSync, syncOrBackfill, indexingLine } from '../../../src/check/freshness.js';
 import { SAMPLE_BANNER } from '../../../src/sample/index.js';
 import { timed } from '../../../src/check/timing.js';
-import { buildRecord, failedRecord, isStale, pageKey, DECISION_LABEL, REBUILD_RETRY_MS } from '../../../src/indexer/record.js';
+import { buildRecord, failedRecord, isStale, pageKey, DECISION_LABEL, REBUILD_RETRY_MS, REBUILD_STALE_MS } from '../../../src/indexer/record.js';
 import { visiblePages, isAdminResponse } from '../../../src/indexer/visibility.js';
-import { runRebuild, syncResult, ensureIndexedWith } from '../../../src/indexer/rebuild.js';
+import { runBatch, syncResult, ensureIndexedWith } from '../../../src/indexer/rebuild.js';
+import { VersionMap } from '../../../src/indexer/versions.js';
 
 const META_KEY = REBUILD_KEY;
-export const GEN_KEY = 'meta:gen';
+// Fraction of the rebuild function's timeoutSeconds (300) one batch may use before it queues a continuation.
+const BUDGET_MS = 0.6 * 300 * 1000;
 // Last sync outcome, shown in the panel footer and on the index page.
 export const recordSync = async (ok, error) =>
   kvs.set(SYNC_KEY, recordSyncValue(await kvs.get(SYNC_KEY), ok, error, Date.now()));
-const bumpGen = () => kvs.set(GEN_KEY, Date.now());
+const versionMap = () => new VersionMap({ get: (k) => kvs.get(k), set: (k, v) => kvs.set(k, v) });
+
+// meta:index = { gen, sample }: what a check needs to know, in one read. Written whenever the index changed.
+export async function refreshState(versions) {
+  const prev = await kvs.get(INDEX_KEY);
+  await kvs.set(INDEX_KEY, { gen: Math.max(Date.now(), (prev?.gen || 0) + 1), sample: !versions.hasReal() });
+}
+
+// Read by every check. An install that predates meta:index gets it computed once from its records.
+export async function readState() {
+  const state = await timed('storage', () => kvs.get(INDEX_KEY));
+  if (state) return state;
+  const fresh = { gen: Date.now(), sample: pickDecisions(await listRecords()).sample };
+  await kvs.set(INDEX_KEY, fresh);
+  return fresh;
+}
 const reindexQueue = new Queue({ key: 'reindex' });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -37,65 +54,82 @@ async function confluenceGet(path) {
 }
 
 // Re-parse one page. Safe to call any number of times: pageId + version is the idempotency key.
-// eventVersion (from a trigger payload) lets us skip without any API call.
-export async function indexPage(pageId, eventVersion, titleHint) {
+// eventVersion (from a trigger payload) lets us skip without any API call. versions: the rebuild's
+// VersionMap, which it flushes itself; without one (a page event) the single shard is read and written here.
+export async function indexPage(pageId, eventVersion, titleHint, versions) {
+  const own = !versions;
+  const vm = versions || versionMap();
+  if (own) await vm.load(pageId);
+  const done = async (outcome) => { if (own && vm.dirty.size) { await vm.flush(); await refreshStateFromShards(vm); } return outcome; };
   const prev = await kvs.get(pageKey(pageId));
   if (eventVersion && isStale(prev, eventVersion)) return 'skipped';
   const now = new Date().toISOString();
   try {
     const page = await confluenceGet(route`/wiki/api/v2/pages/${pageId}?body-format=storage`);
-    if (!page) { await kvs.delete(pageKey(pageId)); await bumpGen(); return 'removed'; }
-    if (isStale(prev, page.version.number)) return 'skipped';
+    if (!page) { await kvs.delete(pageKey(pageId)); vm.delete(pageId); return done('removed'); }
+    const v = page.version.number;
+    if (isStale(prev, v)) { vm.set(pageId, { v, s: prev.status, r: prev.decision ? 1 : 0 }); return done('skipped'); }
     const labelRes = await confluenceGet(route`/wiki/api/v2/pages/${pageId}/labels?limit=250`);
     const rec = buildRecord({ page, labels: (labelRes?.results || []).map((l) => l.name), now });
     // Re-read just before writing so a slower, older invocation cannot overwrite a newer version.
-    if (isStale(await kvs.get(pageKey(pageId)), page.version.number)) return 'skipped';
-    if (rec.remove) { await kvs.delete(pageKey(pageId)); await bumpGen(); return 'removed'; }
+    if (isStale(await kvs.get(pageKey(pageId)), v)) return 'skipped';
+    if (rec.remove) { await kvs.delete(pageKey(pageId)); vm.delete(pageId); return done('removed'); }
     await kvs.set(pageKey(pageId), rec);
-    await bumpGen();
-    return rec.status;
+    vm.set(pageId, { v, s: rec.status, r: rec.decision ? 1 : 0 });
+    return done(rec.status);
   } catch (e) {
     await kvs.set(pageKey(pageId), failedRecord(prev, pageId, e.message, now, titleHint));
-    return 'failed';
+    vm.set(pageId, { v: prev?.lastIndexedVersion || 0, s: 'failed', r: prev?.decision ? 1 : 0 });
+    return done('failed');
   }
 }
 
-// Every labelled decision page: [{ id, version }], paginated by cursor.
-async function listDecisionPages() {
-  const cql = `type = page AND label = "${DECISION_LABEL}"`;
-  const out = [];
-  let cursor = null;
-  do {
-    const res = await confluenceGet(cursor
-      ? route`/wiki/rest/api/search?cql=${cql}&limit=50&expand=content.version&cursor=${cursor}`
-      : route`/wiki/rest/api/search?cql=${cql}&limit=50&expand=content.version`);
-    for (const r of res?.results || []) out.push({ id: r.content.id, version: r.content.version?.number, title: r.content.title });
-    const next = res?._links?.next;
-    cursor = next ? new URL(next, 'https://x').searchParams.get('cursor') : null;
-  } while (cursor);
-  return out;
+// A page event touched one shard. The mode (sample or real) depends on every shard, so load the rest.
+async function refreshStateFromShards(vm) {
+  await vm.loadAll();
+  await refreshState(vm);
 }
 
-// Full rebuild: index everything the CQL finds, drop index entries for pages that are gone or unlabelled.
-export async function rebuildAll() {
+// One page of labelled decision pages: { pages: [{id, version, title}], next, total }, by CQL cursor.
+// total is the search's own count, which is what "Indexing: N of M" shows.
+async function searchPage(cursor) {
+  const cql = `type = page AND label = "${DECISION_LABEL}"`;
+  const res = await confluenceGet(cursor
+    ? route`/wiki/rest/api/search?cql=${cql}&limit=50&expand=content.version&cursor=${cursor}`
+    : route`/wiki/rest/api/search?cql=${cql}&limit=50&expand=content.version`);
+  const next = res?._links?.next;
+  return {
+    pages: (res?.results || []).filter((r) => r.content).map((r) => ({ id: String(r.content.id), version: r.content.version?.number, title: r.content.title })),
+    next: next ? new URL(next, 'https://x').searchParams.get('cursor') : null,
+    total: Number.isFinite(res?.totalSize) ? res.totalSize : null,
+  };
+}
+
+// One batch of the full rebuild (a start, a resume, or a queued continuation). Index everything the
+// search finds that changed, drop pages that are gone, and say "synced" only when the last batch is done.
+export async function rebuildStep(body) {
   try {
-    const results = await runRebuild({
-      listPages: listDecisionPages,
-      indexPage: (p) => indexPage(p.id, p.version, p.title),
-      listRecords,
-      removePage: async (id) => { await kvs.delete(pageKey(id)); await bumpGen(); },
-      writeMeta: (meta) => kvs.set(META_KEY, meta),
-      now: Date.now,
-    });
-    // Pages that failed to index keep their last good decision but the sync is not clean.
-    const { ok, error } = syncResult(results);
-    await recordSync(ok, error);
-    return results;
+    const out = await runBatch({
+      meta: { get: () => kvs.get(META_KEY), set: (m) => kvs.set(META_KEY, m) },
+      claim, searchPage, versions: versionMap(), listRecords,
+      indexPage: (p, versions) => indexPage(p.id, p.version, p.title, versions),
+      removePage: (id) => kvs.delete(pageKey(id)),
+      kv: { get: (k) => kvs.get(k), set: (k, v, o) => kvs.set(k, v, o) },
+      refreshState,
+      enqueue: (b) => reindexQueue.push({ body: { reason: 'continue', ...b } }),
+      now: Date.now, budgetMs: BUDGET_MS,
+    }, body?.runId ? body : undefined);
+    if (out.status === 'finished') {
+      // Pages that failed to index keep their last good decision but the sync is not clean.
+      const { ok, error } = syncResult(out.results);
+      await recordSync(ok, error);
+    }
+    return out;
   } catch (e) {
-    // e.g. Confluence unavailable on this site. Keep what is indexed, say so, and do not retry in a loop.
+    // e.g. Confluence unavailable. The run keeps its cursor; the hourly reconcile resumes it once it has gone quiet.
     console.error(`rebuild failed: ${e.message}`);
     await recordSync(false, e.message);
-    return { error: e.message };
+    return { status: 'error', error: e.message };
   }
 }
 
@@ -142,7 +176,7 @@ export async function indexStatus() {
   const count = (s) => records.filter((r) => r.status === s).length;
   return {
     indexed: count('ok'), malformed: count('malformed'), failed: count('failed'),
-    freshness: describeSync(syncOrBackfill(sync, meta)),
+    freshness: indexingLine(meta?.run, Date.now(), REBUILD_STALE_MS) || describeSync(syncOrBackfill(sync, meta)),
     sample: pickDecisions(records).sample, banner: SAMPLE_BANNER,
     lastIndexedAt: records.map((r) => r.indexedAt).sort().pop() || null,
     rebuild: meta || null,

@@ -15,6 +15,12 @@ export const IndexBody = () => {
   const [note, setNote] = useState(null);
   const load = () => invoke('indexStatus').then(setS);
   useEffect(() => { load(); }, []);
+  // While a rebuild is running across invocations, keep the "Indexing: N of M" line current.
+  useEffect(() => {
+    if (!s?.freshness?.startsWith('Indexing')) return undefined;
+    const t = setInterval(load, 10000);
+    return () => clearInterval(t);
+  }, [s?.freshness]);
 
   const reindex = async () => {
     setBusy(true);

@@ -3,9 +3,9 @@
 import api, { route } from '@forge/api';
 import { kvs, WhereConditions } from '@forge/kvs';
 import { issueText } from '../../../src/jira/adf-text.js';
-import { panelView as panel, lozenge, agentCheck, agentSearch } from '../../../src/check/service.js';
+import { panelView as panel, lozenge, agentCheck, agentSearch, makeIndexCache } from '../../../src/check/service.js';
 import { timed, setCache, measure } from '../../../src/check/timing.js';
-import { listRecords, ensureIndexed } from './index-store.js';
+import { listRecords, ensureIndexed, readState } from './index-store.js';
 
 const AUDIT_DAYS = 90;
 
@@ -60,7 +60,9 @@ const kv = {
   get: (k) => timed('storage', () => kvs.get(k)),
   set: (k, v, o) => timed('storage', () => kvs.set(k, v, o)),
 };
-const base = { kv, listRecords, canOpenPage, writeAudit, recentAudit, ensureIndexed, now: () => Date.now(), onCache: setCache };
+// Module scope: survives across warm invocations of this function, rebuilt when meta:index changes.
+const index = makeIndexCache({ listRecords });
+const base = { kv, readState, index, canOpenPage, writeAudit, recentAudit, ensureIndexed, now: () => Date.now(), onCache: setCache };
 const forUser = (who, issueKey) => ({ ...base, fetchText: fetchText(who, issueKey) });
 
 export const panelView = (args) => measure('panel', () => panel(forUser(api.asUser(), args.issueKey), args));

@@ -34,3 +34,10 @@ export function readableTime(iso, now = Date.now(), locale, timeZone) {
   const local = new Date(at).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone });
   return `${ago(now - at)} (${local})`;
 }
+
+// While a full rebuild is running across invocations: "Indexing: 300 of 1000 pages", not "synced".
+// run: meta:rebuild.run. A run that has not moved for staleMs is stalled, not in progress, so it is ignored.
+export function indexingLine(run, now, staleMs) {
+  if (!run || !(now - run.updatedAt < staleMs)) return null;
+  return run.total ? `Indexing: ${Math.min(run.processed, run.total)} of ${run.total} pages` : `Indexing: ${run.processed} pages so far`;
+}

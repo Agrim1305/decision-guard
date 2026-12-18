@@ -48,7 +48,10 @@ export const staleIds = (foundIds, records) => {
 };
 
 // A full rebuild must complete at least once: page events alone leave a partial index. Re-request
-// one if none has finished and the last request is old enough to have failed or been lost.
+// one if none has finished and the last request (or the last progress of a running one) is old
+// enough to have failed or been lost.
 export const REBUILD_RETRY_MS = 10 * 60 * 1000;
+export const REBUILD_STALE_MS = REBUILD_RETRY_MS; // a run with no progress for this long has lost its continuation
 export const needsRebuild = (meta, now) => !meta?.finishedAt
-  && !(Date.parse(meta?.requestedAt) > now - REBUILD_RETRY_MS);
+  && !(Date.parse(meta?.requestedAt) > now - REBUILD_RETRY_MS)
+  && !(meta?.run?.updatedAt > now - REBUILD_STALE_MS);

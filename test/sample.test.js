@@ -79,10 +79,10 @@ test('(e) sample mode turns off once a real decision is indexed, even with a cac
 });
 
 test('cache written before a receipt-logic change (or by older code) is not reused', async () => {
-  const { cacheHash, RECEIPT_VERSION, GEN_KEY } = await import('../src/check/service.js');
+  const { cacheHash, RECEIPT_VERSION, INDEX_KEY } = await import('../src/check/service.js');
   const store = makeStore();
   const text = 'Switch STT to self-hosted Whisper';
-  const gen = await store.kv.get(GEN_KEY);
+  const { gen } = await store.kv.get(INDEX_KEY);
   const staleQuiet = { classification: 'NO_MATCH', alert: false, matched: [], candidates: [] }; // what old logic wrongly said
   const { createHash } = await import('node:crypto');
   const { MATCHER_VERSION } = await import('../src/matcher/index.js');
@@ -139,11 +139,11 @@ test('Related links in sample mode use the same per-file link', async () => {
 });
 
 test('a receipt cached before the link change is not reused; its sample link points to seed/decisions/', async () => {
-  const { cacheHash, RECEIPT_VERSION, GEN_KEY } = await import('../src/check/service.js');
+  const { cacheHash, RECEIPT_VERSION, INDEX_KEY } = await import('../src/check/service.js');
   assert.ok(RECEIPT_VERSION >= 3, 'receipts cached before the ?plain=1 link change must not be reused');
   const store = makeStore();
   const text = 'Switch STT to self-hosted Whisper';
-  const gen = await store.kv.get(GEN_KEY);
+  const { gen } = await store.kv.get(INDEX_KEY);
   const oldLink = 'https://github.com/Agrim1305/decision-guard#decision-template';
   const old = (await ticket(text)); // a current-shape receipt, then rewritten to the old link
   const staleReceipt = { ...old, decision: { ...old.decision, link: oldLink } };

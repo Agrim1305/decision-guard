@@ -1,5 +1,5 @@
 // Entry points for the indexer modules declared in manifest.yml.
-import { indexPage, rebuildAll, recordSync } from './lib/index-store.js';
+import { indexPage, rebuildStep, recordSync } from './lib/index-store.js';
 
 // Confluence page/label trigger. Created, updated, restored, trashed, deleted and label add/remove
 // all take the same path: re-read the page and let buildRecord decide (store, flag or remove).
@@ -14,7 +14,9 @@ export async function onPageEvent(event) {
   else if (outcome !== 'skipped') await recordSync(true);
 }
 
-// Queue consumer (manual Re-index and first run) and hourly scheduled reconcile.
-export async function onRebuild() {
-  console.log(`rebuild ${JSON.stringify(await rebuildAll())}`);
+// Queue consumer (manual Re-index, first run, and each continuation) and the hourly scheduled reconcile.
+// All three take the same path: one bounded batch, which queues the next batch itself if it is not done.
+export async function onRebuild(event) {
+  const { status, results, error } = await rebuildStep(event?.body);
+  console.log(`rebuild ${status}${results ? ` ${JSON.stringify(results)}` : ''}${error ? ` ${error}` : ''}`);
 }
