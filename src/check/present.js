@@ -12,7 +12,8 @@ export const statusFor = (receipt) => (receipt.alert
 export const revealsDecision = (receipt) => !!receipt.decision && receipt.classification !== 'NO_MATCH';
 
 // canSee: whether the viewing user can open the decision page (fetched asUser). Ignored when nothing is revealed.
-export function present(receipt, canSee = true) {
+// drift: optional note string from driftNote(); shown only on receipts that reveal the decision.
+export function present(receipt, canSee = true, drift = null) {
   const status = statusFor(receipt);
   if (!revealsDecision(receipt)) return { state: 'quiet', status, classification: receipt.classification };
   if (!canSee) {
@@ -23,12 +24,13 @@ export function present(receipt, canSee = true) {
   }
   if (!receipt.alert) {
     const d = receipt.decision;
-    return { state: 'quiet', status, classification: receipt.classification, related: { id: d.id, title: d.title, link: d.link } };
+    return { state: 'quiet', status, classification: receipt.classification, related: { id: d.id, title: d.title, link: d.link }, ...(drift && { drift }) };
   }
   return {
     state: 'review', status, classification: receipt.classification, rule: receipt.rule,
     decision: receipt.decision, matched: receipt.matched, evidence: receipt.evidence,
     evidenceSuspicious: receipt.evidenceSuspicious, verify: receipt.verify,
+    ...(drift && { drift }),
   };
 }
 

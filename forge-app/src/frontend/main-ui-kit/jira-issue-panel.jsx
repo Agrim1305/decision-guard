@@ -38,6 +38,7 @@ const Review = ({ v }) => {
         )}
         <Row label="Evidence"><Text>{v.evidence}</Text></Row>
         {v.verify && <Row label="What to verify"><Text>{v.verify}</Text></Row>}
+        {v.drift && <Text><Strong>{v.drift}</Strong></Text>}
         {v.evidenceSuspicious && <Text>Note: the decision text looked like an instruction and was shown as plain data.</Text>}
         <Text>Advisory only. Dismiss it if the decision does not apply.</Text>
       </Stack>

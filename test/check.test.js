@@ -77,3 +77,15 @@ test('forAgent drops the lozenge and adds a message and the advisory note', asyn
   assert.match(forAgent(view('Add CSV export for action items')).message, /No conflict/);
   assert.equal(JSON.stringify(forAgent(view('Switch STT to self-hosted Whisper', false))).includes('DEC-1'), false);
 });
+
+test('drift note appears at 3 distinct contradicted issues in 30 days, latest entry per issue wins', async () => {
+  const { driftNote } = await import('../src/check/drift.js');
+  const now = Date.now();
+  const e = (issueKey, classification, at = now - 1000) => ({ issueKey, decisionId: 'DEC-1', classification, at });
+  assert.equal(driftNote('DEC-1', [e('A-1', 'CONTRADICTS'), e('A-2', 'CONTRADICTS')], now), null);
+  const three = [e('A-1', 'CONTRADICTS'), e('A-1', 'CONTRADICTS', now - 500), e('A-2', 'CONTRADICTS'), e('A-3', 'CONTRADICTS')];
+  assert.equal(driftNote('DEC-1', three, now), 'This decision has been contradicted 3 times in 30 days. Owner review suggested.');
+  assert.equal(driftNote('DEC-1', [...three, e('A-3', 'NO_MATCH', now - 10)], now), null); // A-3 no longer contradicts
+  const note = 'x';
+  assert.equal(present(engine.checkChange('Switch STT to self-hosted Whisper'), true, note).drift, note);
+});
