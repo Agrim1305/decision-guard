@@ -33,7 +33,9 @@ export function buildRecord({ page, labels, now }) {
 }
 
 // Keep the last good decision visible when a refresh fails, but say that it failed.
-export const failedRecord = (prev, pageId, error, now) => ({
+// title: best known title (e.g. from the CQL result) so the status table never shows a blank row.
+export const failedRecord = (prev, pageId, error, now, title) => ({
   ...(prev || { pageId: String(pageId), lastIndexedVersion: 0 }),
+  title: title || prev?.title || `Page ${pageId}`,
   status: 'failed', error: String(error).slice(0, 300), indexedAt: now,
 });

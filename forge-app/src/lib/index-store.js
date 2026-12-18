@@ -26,7 +26,7 @@ async function confluenceGet(path) {
 
 // Re-parse one page. Safe to call any number of times: pageId + version is the idempotency key.
 // eventVersion (from a trigger payload) lets us skip without any API call.
-export async function indexPage(pageId, eventVersion) {
+export async function indexPage(pageId, eventVersion, titleHint) {
   const prev = await kvs.get(pageKey(pageId));
   if (eventVersion && isStale(prev, eventVersion)) return 'skipped';
   const now = new Date().toISOString();
@@ -42,7 +42,7 @@ export async function indexPage(pageId, eventVersion) {
     await kvs.set(pageKey(pageId), rec);
     return rec.status;
   } catch (e) {
-    await kvs.set(pageKey(pageId), failedRecord(prev, pageId, e.message, now));
+    await kvs.set(pageKey(pageId), failedRecord(prev, pageId, e.message, now, titleHint));
     return 'failed';
   }
 }
@@ -56,7 +56,7 @@ async function listDecisionPages() {
     const res = await confluenceGet(cursor
       ? route`/wiki/rest/api/search?cql=${cql}&limit=50&expand=content.version&cursor=${cursor}`
       : route`/wiki/rest/api/search?cql=${cql}&limit=50&expand=content.version`);
-    for (const r of res?.results || []) out.push({ id: r.content.id, version: r.content.version?.number });
+    for (const r of res?.results || []) out.push({ id: r.content.id, version: r.content.version?.number, title: r.content.title });
     const next = res?._links?.next;
     cursor = next ? new URL(next, 'https://x').searchParams.get('cursor') : null;
   } while (cursor);
@@ -67,7 +67,7 @@ async function listDecisionPages() {
 export async function rebuildAll() {
   const found = await listDecisionPages();
   const results = { ok: 0, malformed: 0, failed: 0, skipped: 0, removed: 0 };
-  for (const p of found) results[await indexPage(p.id, p.version)]++;
+  for (const p of found) results[await indexPage(p.id, p.version, p.title)]++;
   const ids = new Set(found.map((p) => p.id));
   for (const rec of await listRecords()) {
     if (!ids.has(rec.pageId)) { await kvs.delete(pageKey(rec.pageId)); results.removed++; }

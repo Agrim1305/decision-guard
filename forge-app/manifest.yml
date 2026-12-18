@@ -86,6 +86,8 @@ permissions:
     - storage:app
     - read:confluence-content.all
     - read:confluence-content.summary
+    - read:page:confluence    # v2 GET /pages/{id} (body, version)
+    - read:label:confluence   # v2 GET /pages/{id}/labels
     - search:confluence
 app:
   runtime:

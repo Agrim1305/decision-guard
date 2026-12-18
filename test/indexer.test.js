@@ -62,4 +62,6 @@ test('failedRecord keeps the last good decision', () => {
   assert.equal(f.status, 'failed');
   assert.equal(f.decision.id, 'DEC-3');
   assert.equal(f.lastIndexedVersion, 2);
+  // First-ever attempt fails: the title still comes from the hint (CQL result).
+  assert.equal(failedRecord(null, '9', 'HTTP 401', 'T', 'DEC-9: X').title, 'DEC-9: X');
 });
