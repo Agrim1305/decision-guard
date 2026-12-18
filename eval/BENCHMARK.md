@@ -11,17 +11,17 @@ Synthetic text shows how cost grows with the number of decisions. It says nothin
 
 | decisions | index build (ms, median of 3) | check_change p50 / p95 / p99 (ms) | search_decisions p50 / p95 / p99 (ms) | heap after build (MB) | serialized index (bytes) |
 |---|---|---|---|---|---|
-| 100 | 4.82 | 0.04 / 0.05 / 0.06 | 0.01 / 0.01 / 0.01 | 0.51 | 93,412 |
-| 500 | 21.8 | 0.16 / 0.18 / 0.22 | 0.03 / 0.04 / 0.05 | 2.16 | 464,789 |
-| 1,000 | 44.4 | 0.29 / 0.32 / 0.34 | 0.06 / 0.09 / 0.10 | 4.25 | 930,037 |
-| 5,000 | 214 | 1.36 / 1.50 / 1.56 | 0.30 / 0.41 / 0.49 | 21.0 | 4,650,674 |
-| 10,000 | 430 | 2.75 / 3.03 / 3.25 | 0.59 / 0.82 / 0.97 | 41.8 | 9,307,287 |
+| 100 | 4.77 | 0.04 / 0.05 / 0.06 | 0.01 / 0.01 / 0.01 | 0.51 | 93,412 |
+| 500 | 22.3 | 0.16 / 0.18 / 0.21 | 0.03 / 0.04 / 0.05 | 2.16 | 464,789 |
+| 1,000 | 44.1 | 0.28 / 0.32 / 0.35 | 0.06 / 0.08 / 0.10 | 4.25 | 930,037 |
+| 5,000 | 214 | 1.35 / 1.49 / 1.54 | 0.29 / 0.39 / 0.49 | 21.0 | 4,650,674 |
+| 10,000 | 428 | 2.69 / 3.00 / 3.30 | 0.60 / 0.77 / 1.01 | 41.8 | 9,307,287 |
 
 - Latencies are over 200 tickets × 3 timed passes after one untimed warm-up pass. Search uses the first five words of each ticket.
 - **Heap** is retained heap after a forced collection: the parsed decisions plus the built engine. It excludes the runtime itself.
 - **Serialized index** is the JSON of the stored records (the shape written to KVS, one per decision page). Average per decision at 10,000: 931 bytes; the largest single record is 1,134 bytes.
 
-## The real bottleneck: loading the index from KVS (estimated)
+## Before: loading the index on every check (estimated)
 
 The app keeps no built index. On every check it reads all decision records from KVS (50 per query: that is the `limit(50)` in `listRecords`),
 then builds the engine, then checks. These figures are **estimated from the app's own `dg.check` log timings**, not measured at scale.
@@ -52,7 +52,7 @@ All from Atlassian's Forge documentation. The pages were read on 2026-12-18.
 | KVS query page size | **Not stated on that page.** 50 is our own `limit(50)`; the platform maximum is unverified. | n/a |
 | Jira status (`dynamicProperties`) function runtime | Not stated in the limits pages | n/a |
 
-## Where it breaks
+## Where it broke (before the fixes)
 
 Break points below use the figures above and assume linear growth. They are estimates, not measurements at scale.
 
@@ -60,15 +60,53 @@ Break points below use the figures above and assume linear growth. They are esti
    so 10,000 decisions need 200 sequential round trips, about 40 s, before any matching.
    A panel that shows a receipt loads twice, so it breaks at about 3,151. Actions (55 s) last to about 13,867. Since the cache key includes sample/real mode, the records are read on **every** check, cache hit or not, and a panel view that shows a receipt reads them a second time for the permission check. So this cost is not "cold only".
    *Fix:* keep the built engine in module scope across warm invocations, keyed by index generation (`meta:gen`), and read the generation alone to decide whether to reload; a cold start still pays once. Longer term, store a pre-built serialized index in chunks under the 240 KiB value limit.
-2. **Memory (256 MB as configured): about 42,151 decisions.** Heap grows about 4.3 KB per decision (records plus engine), and the runtime needs headroom (assumed 80 MB). At 10,000 decisions heap is 42 MB. The 256 MB we configure is reached at about 42,151 decisions (the 512 MB platform default would be about 103,462). Memory is a later limit than time (1) and the read quota (3).
+2. **Memory (256 MB as configured): about 42,150 decisions.** Heap grows about 4.3 KB per decision (records plus engine), and the runtime needs headroom (assumed 80 MB). At 10,000 decisions heap is 42 MB. The 256 MB we configure is reached at about 42,150 decisions (the 512 MB platform default would be about 103,461). Memory is a later limit than time (1) and the read quota (3).
    *Fix:* raise `memoryMB` (max 1,024), or avoid holding records and the engine together by loading only the postings.
 3. **KVS read quota: about 40,000 decisions would use a whole minute's quota in a single load.** At 10,000 decisions one load is 1,000 read units, so a site gets only 4 loads a minute before throttling (the quota is per installation, shared by every user and tool). Because every check loads, that is 40 checks a minute at 1,000 decisions.
    *Fix:* the same module-scope cache, so loads happen once per generation and not once per check.
 4. **Rebuild and hourly reconcile: about 1,512 decisions** at the 300 s we configure (4,538 at the 900 s platform maximum). The rebuild walks pages one at a time and reads each stored record to compare versions, even when nothing changed (~198 ms each). A first build is slower still (two Confluence reads and three KVS calls per page, 340 decisions in 300 s). The work is idempotent, but every run starts from the first page and re-reads the pages it already indexed, so progress stalls at about the figure above instead of finishing.
    *Fix:* batch the version reads, index pages in parallel with a cap, and apply page events as incremental updates instead of re-walking everything.
-5. **The matcher itself is not the limit.** Building the engine takes 430 ms and a check 3.03 ms (p95) at 10,000 decisions. A single stored record is at most 1,134 bytes, far below the 240 KiB value limit.
+5. **The matcher itself is not the limit.** Building the engine takes 428 ms and a check 3.00 ms (p95) at 10,000 decisions. A single stored record is at most 1,134 bytes, far below the 240 KiB value limit.
 
-Nothing above has been built. They are the fixes this benchmark points to.
+Items 1 and 4 were then fixed (see After). Items 2 and 3 are unchanged and still documented, not fixed.
+
+## After: what changed and why
+
+Two changes, no change to the matcher or to what a receipt says:
+
+1. **The check no longer reads every record.** One key, `meta:index` (`{ gen, sample }`), holds what a check needs. A receipt cache hit reads that key and the cache entry, and nothing else. On a miss, the built engine is kept in module scope and rebuilt only when `meta:index` changes or the container starts cold. *Why:* the load was the main break point and it was paid on every check.
+2. **The rebuild is resumable and incremental.** Each invocation works for up to 180 s (60% of the 300 s timeout), saves a cursor and queues a continuation. A sharded version map lets it skip an unchanged page without fetching its body. Pages missing from a completed run are removed only at the end, and `finishedAt` is written only by the last batch; until then the footer says "Indexing: N of M". *Why:* a run was one invocation, so it could not finish a large site, and every run re-read every page.
+
+### Warm-check cost: KVS calls (estimated time at 198 ms per call)
+
+Counted by running the real `checkIssue` against a counting store; the time is calls × the per-call latency above plus measured compute (under 5.83 ms). Evidence is still permission-checked per viewer, which is a Confluence call and not a KVS call, and the panel adds two footer reads.
+
+| decisions | cache hit | miss, engine already held | first miss in a container, or after an index change | before: any check (hit or miss) |
+|---|---|---|---|---|
+| 1,000 | 2 (0.40 s) | 5 (1.00 s) | 25 (5.66 s) | 22 (4.36 s) |
+| 5,000 | 2 (0.40 s) | 5 (1.00 s) | 105 (21.5 s) | 102 (20.2 s) |
+| 10,000 | 2 (0.40 s) | 5 (1.00 s) | 205 (41.4 s) | 202 (40.1 s) |
+
+A hit is 2 calls at every size (0.40 s estimated), even in a container that has just started. A miss with the engine held is 5 calls: the state, the cache entry, the rebuild meta, the cache write and the audit write. **The cold load did not go away**: the first check in a container, and the first after the index changes (any page edit bumps `meta:index`), still reads every record, which is the "before" figure for loading alone (200 calls at 10,000 decisions).
+
+### Rebuild capacity
+
+The real batch code, run against an in-memory Confluence and priced with the measured latencies (a search page 143 ms; a changed page two Confluence reads and three KVS calls; a checkpoint one KVS round trip). Queue delay between invocations is not counted. Before, a run was one 300 s invocation: it stalled at about 1,512 pages (340 on a first build).
+
+| pages | first build: invocations | first build: total | longest invocation | first build: bodies fetched | unchanged run: invocations | unchanged run: total | unchanged: bodies | one page edited: bodies fetched |
+|---|---|---|---|---|---|---|---|---|
+| 1,000 | 5 | 15.0 min | 181 s | 1,000 | 1 | 11.8 s | 0 | 1 |
+| 5,000 | 25 | 75.0 min | 181 s | 5,000 | 1 | 54.9 s | 0 | 1 |
+| 10,000 | 50 | 150 min | 181 s | 10,000 | 1 | 109 s | 0 | 1 |
+
+## Where it breaks now
+
+1. **The cold load, unchanged: about 6,303 decisions** (25 s UI limit). It now happens once per container and once per index change, not once per check, so it is rare but it is still one request that fails: at 10,000 decisions the unlucky first check after an edit needs about 41.4 s. *Not fixed. Fix:* a pre-built serialized index stored in chunks, loaded in parallel, or an engine rebuilt by the indexer instead of by a check.
+2. **The KVS read quota** now matters only for cold loads: 1,000 read units per load at 10,000 decisions against 4,000 a minute. Several containers cold-starting together, or a burst of page edits, can still exhaust it. *Not fixed.*
+3. **Rebuild: no size limit from the invocation timeout any more.** The cost is wall-clock: a first build of 10,000 pages takes about 2.50 hours across 50 invocations, and an unchanged run about 109 s. Each batch reads the 32 version-map shards once and writes back the ones it changed.
+4. **The version map** is 45 bytes per page in the worst case, in 32 shards of at most 245,760 bytes: it holds about 174,762 pages before a shard passes the 240 KiB value limit. *Fix when needed:* more shards.
+5. **Memory** (256 MB) is unchanged: about 42,150 decisions. The engine now stays resident between invocations, so that heap is held for the container's life.
+6. **Two limits still undocumented:** the Jira status function and the MCP tool runtime. A continuation that fails is not retried until the run has gone quiet for 10 minutes and the hourly reconcile resumes it.
 
 ## Reproduce
 

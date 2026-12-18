@@ -12,6 +12,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { parseDecision, buildEngine, MATCHER_VERSION } from '../src/matcher/index.js';
 import { percentile, parseLine } from '../src/check/timing.js';
+import { checkIssue } from '../src/check/service.js';
+import { makeStore, makeDeps } from '../test/helpers.js';
+import { makeSite } from '../test/site.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const SIZES = [100, 500, 1000, 5000, 10000];
@@ -204,7 +207,7 @@ function measureSize(n, all, queries, kvs) {
 // First growth step at which a figure passes a limit, linearly extrapolated from the largest size measured.
 const linearBreak = (perItem, limit) => Math.floor(limit / perItem);
 
-export function run() {
+export async function run() {
   const kvs = JSON.parse(readFileSync(path.join(here, 'kvs-latency.json'), 'utf8'));
   const all = generate(Math.max(...SIZES));
   const qs = tickets(all.meta);
@@ -228,11 +231,83 @@ export function run() {
     reconcileMaxDecisions: linearBreak(reconcilePerPageS, LIMITS.rebuildMaxSeconds),
     firstBuildDecisions: linearBreak(firstBuildPerPageS, LIMITS.rebuildSeconds),
   };
+  const after = await runAfter(all, kvs);
   return {
-    generatedAt: new Date().toISOString().slice(0, 10), node: process.version, platform: `${process.platform}/${process.arch}`,
+    generatedAt: new Date().toISOString().slice(0, 10), after, node: process.version, platform: `${process.platform}/${process.arch}`,
     matcherVersion: MATCHER_VERSION, seed: SEED, tickets: qs.length, kvs, rows, breaks, limits: LIMITS, kvsPage: KVS_PAGE,
   };
 }
+
+// ---------- after the fixes: warm-check cost and rebuild capacity ----------
+export const AFTER_SIZES = [1000, 5000, 10000];
+
+// KVS calls are counted by running the real checkIssue against a counting store; milliseconds are those
+// calls at the per-call latency (estimated, as above) plus the measured compute. The "before" counts are
+// the old flow, which read every record page and the generation on every check.
+function warmChecks(all, kvs) {
+  return AFTER_SIZES.map((n) => {
+    const records = all.decisions.slice(0, n).map(storedRecord);
+    const pages = Math.ceil(n / KVS_PAGE);
+    const store = makeStore(records);
+    const deps = (issueId) => {
+      const d = makeDeps(store, { text: `Add a dashboard for ${all.meta[0].domain} metrics ${issueId}` });
+      d.ensureIndexed = async () => { await store.kv.get('meta:rebuild'); };
+      d.writeAudit = async () => { store.calls.set++; };
+      return d;
+    };
+    const warm = deps('w'); // one deps object = one warm container: its engine is kept between checks
+    const run = async (d, issueId) => {
+      store.calls = { get: 0, set: 0 }; store.recordReads = 0;
+      const t = performance.now();
+      const r = await checkIssue(d, { issueId, issueKey: `X-${issueId}` });
+      const compute = performance.now() - t;
+      const calls = store.calls.get + store.calls.set + store.recordReads * pages; // a record load is `pages` queries
+      return { cached: r.cached, calls, kvsReads: store.recordReads, ms: calls * kvs.perCallMsP50 + compute, compute };
+    };
+    return (async () => {
+      const cold = await run(warm, 'a');        // first miss in a container: loads the index
+      const warmMiss = await run(warm, 'b');    // another ticket, same container and generation
+      const hit = await run(deps('w'), 'b');    // same ticket again, even in a cold container (new deps, nothing held)
+      return { n, pages, cold, warmMiss, hit, beforeHitCalls: pages + 2, beforeMissCalls: pages + 5 };
+    })();
+  });
+}
+
+// The real batch code against an in-memory Confluence, priced with the measured latencies: a search page
+// costs one Confluence call, a changed page two Confluence calls and three KVS calls, a checkpoint one KVS
+// round trip (its parallel writes are charged once). Queue delay between invocations is not counted.
+function rebuildCapacity(kvs) {
+  const costs = { search: kvs.confluenceCallMs, page: 2 * kvs.confluenceCallMs + 3 * kvs.perCallMsP50, kv: kvs.perCallMsP50 };
+  const budgetMs = 0.6 * LIMITS.rebuildSeconds * 1000;
+  return AFTER_SIZES.map((n) => {
+    const site = makeSite({ pages: n, budgetMs, costs });
+    const summarise = async (edit) => {
+      site.resetCounters(); edit?.();
+      const outs = await site.drain();
+      return {
+        invocations: outs.length, seconds: outs.reduce((a, o) => a + o.ms, 0) / 1000,
+        longestSeconds: Math.max(...outs.map((o) => o.ms)) / 1000, bodies: site.totalFetches,
+      };
+    };
+    return (async () => ({
+      n,
+      firstBuild: await summarise(),
+      unchanged: await summarise(),
+      oneEdit: await summarise(() => { site.confluence.get(String(Math.ceil(n / 2))).version = 2; }),
+    }))();
+  });
+}
+
+export async function runAfter(all, kvs) {
+  const warm = await Promise.all(warmChecks(all, kvs));
+  const rebuild = await Promise.all(rebuildCapacity(kvs));
+  const entryBytes = Buffer.byteLength('"1234567890":{"v":123,"s":"malformed","r":1},');
+  return {
+    warm, rebuild, entryBytes,
+    maxPagesInVersionMap: Math.floor((SHARDS_FOR_DOC * LIMITS.valueBytes) / entryBytes),
+  };
+}
+const SHARDS_FOR_DOC = 32;
 
 // ---------- rendering (also used by test/claims.test.js to keep BENCHMARK.md and benchmark.json in step) ----------
 const f1 = (x) => (x < 10 ? x.toFixed(2) : x < 100 ? x.toFixed(1) : String(Math.round(x)));
@@ -251,7 +326,59 @@ export function headline(r) {
     breakColdLoadUi: comma(r.breaks.coldLoadUiDecisions),
     breakMemory: comma(r.breaks.memoryDecisions),
     breakReconcile: comma(r.breaks.reconcileDecisions),
+    hitCalls: String(r.after.warm[2].hit.calls),
+    beforeHitCalls: comma(r.after.warm[2].beforeHitCalls),
+    warmMissCalls: String(r.after.warm[2].warmMiss.calls),
+    hitSeconds: `${f1(r.after.warm[2].hit.ms / 1000)} s`,
+    firstBuildHours: `${(r.after.rebuild[2].firstBuild.seconds / 3600).toFixed(1)} hours`,
+    firstBuildInvocations: String(r.after.rebuild[2].firstBuild.invocations),
+    unchangedSeconds: `${Math.round(r.after.rebuild[2].unchanged.seconds)} s`,
+    unchangedBodies: String(r.after.rebuild[2].unchanged.bodies),
+    editBodies: String(r.after.rebuild[2].oneEdit.bodies),
   };
+}
+
+
+function renderAfter(r) {
+  const a = r.after;
+  const w = a.warm.map((x) => `| ${comma(x.n)} | ${x.hit.calls} (${f1(x.hit.ms / 1000)} s) | ${x.warmMiss.calls} (${f1(x.warmMiss.ms / 1000)} s) | ${comma(x.cold.calls)} (${f1(x.cold.ms / 1000)} s) | ${comma(x.beforeHitCalls)} (${f1(x.beforeHitCalls * r.kvs.perCallMsP50 / 1000)} s) |`).join('\n');
+  const b = a.rebuild.map((x) => `| ${comma(x.n)} | ${x.firstBuild.invocations} | ${f1(x.firstBuild.seconds / 60)} min | ${f1(x.firstBuild.longestSeconds)} s | ${comma(x.firstBuild.bodies)} | ${x.unchanged.invocations} | ${f1(x.unchanged.seconds)} s | ${x.unchanged.bodies} | ${x.oneEdit.bodies} |`).join('\n');
+  const big = a.warm[a.warm.length - 1];
+  const bigB = a.rebuild[a.rebuild.length - 1];
+  return `## After: what changed and why
+
+Two changes, no change to the matcher or to what a receipt says:
+
+1. **The check no longer reads every record.** One key, \`meta:index\` (\`{ gen, sample }\`), holds what a check needs. A receipt cache hit reads that key and the cache entry, and nothing else. On a miss, the built engine is kept in module scope and rebuilt only when \`meta:index\` changes or the container starts cold. *Why:* the load was the main break point and it was paid on every check.
+2. **The rebuild is resumable and incremental.** Each invocation works for up to ${Math.round(0.6 * r.limits.rebuildSeconds)} s (60% of the ${r.limits.rebuildSeconds} s timeout), saves a cursor and queues a continuation. A sharded version map lets it skip an unchanged page without fetching its body. Pages missing from a completed run are removed only at the end, and \`finishedAt\` is written only by the last batch; until then the footer says "Indexing: N of M". *Why:* a run was one invocation, so it could not finish a large site, and every run re-read every page.
+
+### Warm-check cost: KVS calls (estimated time at ${Math.round(r.kvs.perCallMsP50)} ms per call)
+
+Counted by running the real \`checkIssue\` against a counting store; the time is calls × the per-call latency above plus measured compute (under ${f1(Math.max(...a.warm.map((x) => x.warmMiss.compute)))} ms). Evidence is still permission-checked per viewer, which is a Confluence call and not a KVS call, and the panel adds two footer reads.
+
+| decisions | cache hit | miss, engine already held | first miss in a container, or after an index change | before: any check (hit or miss) |
+|---|---|---|---|---|
+${w}
+
+A hit is ${big.hit.calls} calls at every size (${f1(big.hit.ms / 1000)} s estimated), even in a container that has just started. A miss with the engine held is ${big.warmMiss.calls} calls: the state, the cache entry, the rebuild meta, the cache write and the audit write. **The cold load did not go away**: the first check in a container, and the first after the index changes (any page edit bumps \`meta:index\`), still reads every record, which is the "before" figure for loading alone (${comma(big.cold.calls - big.warmMiss.calls)} calls at ${comma(big.n)} decisions).
+
+### Rebuild capacity
+
+The real batch code, run against an in-memory Confluence and priced with the measured latencies (a search page ${Math.round(r.kvs.confluenceCallMs)} ms; a changed page two Confluence reads and three KVS calls; a checkpoint one KVS round trip). Queue delay between invocations is not counted. Before, a run was one ${r.limits.rebuildSeconds} s invocation: it stalled at about ${comma(r.breaks.reconcileDecisions)} pages (${comma(r.breaks.firstBuildDecisions)} on a first build).
+
+| pages | first build: invocations | first build: total | longest invocation | first build: bodies fetched | unchanged run: invocations | unchanged run: total | unchanged: bodies | one page edited: bodies fetched |
+|---|---|---|---|---|---|---|---|---|
+${b}
+
+## Where it breaks now
+
+1. **The cold load, unchanged: about ${comma(r.breaks.coldLoadUiDecisions)} decisions** (${r.limits.uiSeconds} s UI limit). It now happens once per container and once per index change, not once per check, so it is rare but it is still one request that fails: at ${comma(big.n)} decisions the unlucky first check after an edit needs about ${f1(big.cold.ms / 1000)} s. *Not fixed. Fix:* a pre-built serialized index stored in chunks, loaded in parallel, or an engine rebuilt by the indexer instead of by a check.
+2. **The KVS read quota** now matters only for cold loads: ${comma(r.rows[r.rows.length - 1].readUnits)} read units per load at ${comma(r.rows[r.rows.length - 1].n)} decisions against ${comma(r.limits.readUnitsPerMin)} a minute. Several containers cold-starting together, or a burst of page edits, can still exhaust it. *Not fixed.*
+3. **Rebuild: no size limit from the invocation timeout any more.** The cost is wall-clock: a first build of ${comma(bigB.n)} pages takes about ${f1(bigB.firstBuild.seconds / 3600)} hours across ${bigB.firstBuild.invocations} invocations, and an unchanged run about ${Math.round(bigB.unchanged.seconds)} s. Each batch reads the 32 version-map shards once and writes back the ones it changed.
+4. **The version map** is ${a.entryBytes} bytes per page in the worst case, in 32 shards of at most ${comma(r.limits.valueBytes)} bytes: it holds about ${comma(a.maxPagesInVersionMap)} pages before a shard passes the 240 KiB value limit. *Fix when needed:* more shards.
+5. **Memory** (${r.limits.memoryMB} MB) is unchanged: about ${comma(r.breaks.memoryDecisions)} decisions. The engine now stays resident between invocations, so that heap is held for the container's life.
+6. **Two limits still undocumented:** the Jira status function and the MCP tool runtime. A continuation that fails is not retried until the run has gone quiet for 10 minutes and the hourly reconcile resumes it.
+`;
 }
 
 export function render(r) {
@@ -277,7 +404,7 @@ ${t1}
 - **Heap** is retained heap after a forced collection: the parsed decisions plus the built engine. It excludes the runtime itself.
 - **Serialized index** is the JSON of the stored records (the shape written to KVS, one per decision page). Average per decision at ${comma(r.rows[r.rows.length - 1].n)}: ${comma(r.rows[r.rows.length - 1].avgRecordBytes)} bytes; the largest single record is ${comma(r.rows[r.rows.length - 1].maxRecordBytes)} bytes.
 
-## The real bottleneck: loading the index from KVS (estimated)
+## Before: loading the index on every check (estimated)
 
 The app keeps no built index. On every check it reads all decision records from KVS (${r.kvsPage} per query: that is the \`limit(50)\` in \`listRecords\`),
 then builds the engine, then checks. These figures are **estimated from the app's own \`dg.check\` log timings**, not measured at scale.
@@ -304,7 +431,7 @@ All from Atlassian's Forge documentation. The pages were read on ${r.kvs.limitsR
 | KVS query page size | **Not stated on that page.** ${r.kvsPage} is our own \`limit(50)\`; the platform maximum is unverified. | n/a |
 | Jira status (\`dynamicProperties\`) function runtime | Not stated in the limits pages | n/a |
 
-## Where it breaks
+## Where it broke (before the fixes)
 
 Break points below use the figures above and assume linear growth. They are estimates, not measurements at scale.
 
@@ -320,8 +447,9 @@ Break points below use the figures above and assume linear growth. They are esti
    *Fix:* batch the version reads, index pages in parallel with a cap, and apply page events as incremental updates instead of re-walking everything.
 5. **The matcher itself is not the limit.** Building the engine takes ${f1(r.rows[r.rows.length - 1].buildMs)} ms and a check ${f1(r.rows[r.rows.length - 1].check.p95)} ms (p95) at ${comma(r.rows[r.rows.length - 1].n)} decisions. A single stored record is at most ${comma(r.rows[r.rows.length - 1].maxRecordBytes)} bytes, far below the 240 KiB value limit.
 
-Nothing above has been built. They are the fixes this benchmark points to.
+Items 1 and 4 were then fixed (see After). Items 2 and 3 are unchanged and still documented, not fixed.
 
+${renderAfter(r)}
 ## Reproduce
 
 \`\`\`
@@ -366,7 +494,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
     console.log(`wrote eval/kvs-latency.json: ${d.perCallMsP50} ms p50, ${d.perCallMsP95} ms p95 per KVS call from ${d.samples} samples`);
   } else {
     if (!global.gc) console.error('Run through "npm run bench" (node --expose-gc) for accurate heap figures.');
-    const r = run();
+    const r = await run();
     writeFileSync(path.join(here, 'benchmark.json'), `${JSON.stringify(r, null, 2)}\n`);
     writeFileSync(path.join(here, 'BENCHMARK.md'), render(r));
     console.log(render(r).split('## Limits')[0]);

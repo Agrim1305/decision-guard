@@ -1,5 +1,157 @@
 {
   "generatedAt": "2026-12-18",
+  "after": {
+    "warm": [
+      {
+        "n": 1000,
+        "pages": 20,
+        "cold": {
+          "cached": false,
+          "calls": 25,
+          "kvsReads": 1,
+          "ms": 5659.129333000001,
+          "compute": 701.6293330000008
+        },
+        "warmMiss": {
+          "cached": false,
+          "calls": 5,
+          "kvsReads": 0,
+          "ms": 997.3294590000005,
+          "compute": 5.829459000000497
+        },
+        "hit": {
+          "cached": true,
+          "calls": 2,
+          "kvsReads": 0,
+          "ms": 396.8973750000001,
+          "compute": 0.29737500000010186
+        },
+        "beforeHitCalls": 22,
+        "beforeMissCalls": 25
+      },
+      {
+        "n": 5000,
+        "pages": 100,
+        "cold": {
+          "cached": false,
+          "calls": 105,
+          "kvsReads": 1,
+          "ms": 21522.528542,
+          "compute": 701.028542
+        },
+        "warmMiss": {
+          "cached": false,
+          "calls": 5,
+          "kvsReads": 0,
+          "ms": 997.3006249999999,
+          "compute": 5.8006249999998545
+        },
+        "hit": {
+          "cached": true,
+          "calls": 2,
+          "kvsReads": 0,
+          "ms": 396.8718330000007,
+          "compute": 0.2718330000006972
+        },
+        "beforeHitCalls": 102,
+        "beforeMissCalls": 105
+      },
+      {
+        "n": 10000,
+        "pages": 200,
+        "cold": {
+          "cached": false,
+          "calls": 205,
+          "kvsReads": 1,
+          "ms": 41351.644834,
+          "compute": 700.1448340000006
+        },
+        "warmMiss": {
+          "cached": false,
+          "calls": 5,
+          "kvsReads": 0,
+          "ms": 997.2102089999989,
+          "compute": 5.71020899999894
+        },
+        "hit": {
+          "cached": true,
+          "calls": 2,
+          "kvsReads": 0,
+          "ms": 396.7886250000007,
+          "compute": 0.18862500000068394
+        },
+        "beforeHitCalls": 202,
+        "beforeMissCalls": 205
+      }
+    ],
+    "rebuild": [
+      {
+        "n": 1000,
+        "firstBuild": {
+          "invocations": 5,
+          "seconds": 899.5929000000048,
+          "longestSeconds": 180.86730000000097,
+          "bodies": 1000
+        },
+        "unchanged": {
+          "invocations": 1,
+          "seconds": 11.779500000003027,
+          "longestSeconds": 11.779500000003027,
+          "bodies": 0
+        },
+        "oneEdit": {
+          "invocations": 1,
+          "seconds": 13.05660000000312,
+          "longestSeconds": 13.05660000000312,
+          "bodies": 1
+        }
+      },
+      {
+        "n": 5000,
+        "firstBuild": {
+          "invocations": 25,
+          "seconds": 4499.328899999939,
+          "longestSeconds": 180.86730000000097,
+          "bodies": 5000
+        },
+        "unchanged": {
+          "invocations": 1,
+          "seconds": 54.93149999994319,
+          "longestSeconds": 54.93149999994319,
+          "bodies": 0
+        },
+        "oneEdit": {
+          "invocations": 1,
+          "seconds": 56.20859999994282,
+          "longestSeconds": 56.20859999994282,
+          "bodies": 1
+        }
+      },
+      {
+        "n": 10000,
+        "firstBuild": {
+          "invocations": 50,
+          "seconds": 8998.9989,
+          "longestSeconds": 180.86730000001378,
+          "bodies": 10000
+        },
+        "unchanged": {
+          "invocations": 1,
+          "seconds": 108.87150000045077,
+          "longestSeconds": 108.87150000045077,
+          "bodies": 0
+        },
+        "oneEdit": {
+          "invocations": 1,
+          "seconds": 110.14860000045039,
+          "longestSeconds": 110.14860000045039,
+          "bodies": 1
+        }
+      }
+    ],
+    "entryBytes": 45,
+    "maxPagesInVersionMap": 174762
+  },
   "node": "v24.24.0",
   "platform": "darwin/arm64",
   "matcherVersion": "0.1.2",
@@ -25,23 +177,23 @@
       "pages": 2,
       "readUnits": 10,
       "maxColdLoadsPerMin": 400,
-      "buildMs": 4.815208000000013,
+      "buildMs": 4.769625000000005,
       "check": {
-        "p50": 0.0442910000000154,
-        "p95": 0.053665999999992664,
-        "p99": 0.061166000000014265
+        "p50": 0.04395900000000097,
+        "p95": 0.05412499999999909,
+        "p99": 0.06100000000000705
       },
       "search": {
-        "p50": 0.007708000000008042,
-        "p95": 0.01129099999999994,
-        "p99": 0.012374999999991587
+        "p50": 0.007915999999994483,
+        "p95": 0.010874999999998636,
+        "p99": 0.012999999999976808
       },
       "heapRecordsMB": 0.10457611083984375,
-      "heapEngineMB": 0.40927886962890625,
-      "heapTotalMB": 0.51385498046875,
+      "heapEngineMB": 0.40961456298828125,
+      "heapTotalMB": 0.514190673828125,
       "coldLoadP50S": 0.3966,
       "coldLoadP95S": 0.447,
-      "requestP95S": 0.45186887400000003
+      "requestP95S": 0.45182375
     },
     {
       "n": 500,
@@ -51,23 +203,23 @@
       "pages": 10,
       "readUnits": 50,
       "maxColdLoadsPerMin": 80,
-      "buildMs": 21.800542000000007,
+      "buildMs": 22.32650000000001,
       "check": {
-        "p50": 0.15674999999998818,
-        "p95": 0.17704199999997172,
-        "p99": 0.2177920000000313
+        "p50": 0.15837500000003502,
+        "p95": 0.1757090000000403,
+        "p99": 0.20737499999995634
       },
       "search": {
-        "p50": 0.030750000000011823,
-        "p95": 0.042374999999992724,
-        "p99": 0.049374999999997726
+        "p50": 0.032290999999986525,
+        "p95": 0.0418329999999969,
+        "p99": 0.05037500000003092
       },
       "heapRecordsMB": 0.689666748046875,
-      "heapEngineMB": 1.4736099243164062,
-      "heapTotalMB": 2.1632766723632812,
+      "heapEngineMB": 1.4735641479492188,
+      "heapTotalMB": 2.1632308959960938,
       "coldLoadP50S": 1.983,
       "coldLoadP95S": 2.235,
-      "requestP95S": 2.256977584
+      "requestP95S": 2.257502209
     },
     {
       "n": 1000,
@@ -77,23 +229,23 @@
       "pages": 20,
       "readUnits": 100,
       "maxColdLoadsPerMin": 40,
-      "buildMs": 44.404166999999916,
+      "buildMs": 44.08837499999993,
       "check": {
-        "p50": 0.28795900000000074,
-        "p95": 0.32350000000008095,
-        "p99": 0.34141699999997854
+        "p50": 0.2835420000000113,
+        "p95": 0.3202919999999949,
+        "p99": 0.34683300000006057
       },
       "search": {
-        "p50": 0.061958000000004176,
-        "p95": 0.08537499999999909,
-        "p99": 0.09962499999994634
+        "p50": 0.05870900000002166,
+        "p95": 0.07895799999994324,
+        "p99": 0.09704199999998764
       },
       "heapRecordsMB": 1.3785476684570312,
-      "heapEngineMB": 2.867034912109375,
-      "heapTotalMB": 4.245582580566406,
+      "heapEngineMB": 2.8670120239257812,
+      "heapTotalMB": 4.2455596923828125,
       "coldLoadP50S": 3.966,
       "coldLoadP95S": 4.47,
-      "requestP95S": 4.514727667
+      "requestP95S": 4.514408667
     },
     {
       "n": 5000,
@@ -103,23 +255,23 @@
       "pages": 100,
       "readUnits": 500,
       "maxColdLoadsPerMin": 8,
-      "buildMs": 214.15779199999997,
+      "buildMs": 214.07404199999996,
       "check": {
-        "p50": 1.3609169999999722,
-        "p95": 1.5021249999999782,
-        "p99": 1.5621249999999236
+        "p50": 1.3475840000000971,
+        "p95": 1.491874999999709,
+        "p99": 1.5409999999997126
       },
       "search": {
-        "p50": 0.29720799999995506,
-        "p95": 0.41316699999970297,
-        "p99": 0.49358299999994415
+        "p50": 0.29466699999966295,
+        "p95": 0.38550000000032014,
+        "p99": 0.4865839999997661
       },
       "heapRecordsMB": 6.894371032714844,
-      "heapEngineMB": 14.113365173339844,
-      "heapTotalMB": 21.007736206054688,
+      "heapEngineMB": 14.112678527832031,
+      "heapTotalMB": 21.007049560546875,
       "coldLoadP50S": 19.83,
       "coldLoadP95S": 22.35,
-      "requestP95S": 22.565659917
+      "requestP95S": 22.565565917
     },
     {
       "n": 10000,
@@ -129,28 +281,28 @@
       "pages": 200,
       "readUnits": 1000,
       "maxColdLoadsPerMin": 4,
-      "buildMs": 429.5244160000002,
+      "buildMs": 427.82349999999997,
       "check": {
-        "p50": 2.745582999999897,
-        "p95": 3.027874999999767,
-        "p99": 3.247667000000547
+        "p50": 2.693833000000268,
+        "p95": 2.9978339999997843,
+        "p99": 3.296542000000045
       },
       "search": {
-        "p50": 0.5857500000001892,
-        "p95": 0.8193339999997988,
-        "p99": 0.9733329999999114
+        "p50": 0.6021249999994325,
+        "p95": 0.770833999999013,
+        "p99": 1.0145840000004682
       },
       "heapRecordsMB": 13.795028686523438,
-      "heapEngineMB": 27.95911407470703,
-      "heapTotalMB": 41.75414276123047,
+      "heapEngineMB": 27.959686279296875,
+      "heapTotalMB": 41.75471496582031,
       "coldLoadP50S": 39.66,
       "coldLoadP95S": 44.7,
-      "requestP95S": 45.132552291
+      "requestP95S": 45.130821334000004
     }
   ],
   "breaks": {
-    "memoryDecisions": 42151,
-    "memoryDecisionsDefault": 103462,
+    "memoryDecisions": 42150,
+    "memoryDecisionsDefault": 103461,
     "coldLoadUiDecisions": 6303,
     "coldLoadUiTwoLoads": 3151,
     "coldLoadActionDecisions": 13867,
