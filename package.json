@@ -1,0 +1,13 @@
+{
+  "name": "decision-guard",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Catch decision conflicts before they become code.",
+  "scripts": {
+    "test": "node --test test/",
+    "eval": "node eval/run.js",
+    "eval:dev": "node eval/run.js --dev"
+  },
+  "engines": { "node": ">=22" }
+}
