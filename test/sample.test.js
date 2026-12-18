@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { SAMPLE_TEXTS } from '../src/sample/texts.js';
-import { sampleDecisions, TEMPLATE_URL, SAMPLE_BANNER } from '../src/sample/index.js';
+import { SAMPLE_FILES } from '../src/sample/texts.js';
+import { sampleDecisions, SAMPLE_BANNER, REPO_BLOB } from '../src/sample/index.js';
+import { existsSync } from 'node:fs';
+import { parseDecision } from '../src/matcher/index.js';
 import { pickDecisions, panelView, agentCheck, agentSearch, lozenge } from '../src/check/service.js';
 import { makeStore, makeDeps, okRecord, seedDecisions } from './helpers.js';
 
@@ -13,7 +15,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 test('bundled sample module equals seed/decisions byte for byte (run npm run gen:sample)', () => {
   const dir = join(root, 'seed/decisions');
   const files = readdirSync(dir).filter((f) => f.endsWith('.md')).sort();
-  assert.deepEqual(SAMPLE_TEXTS, files.map((f) => readFileSync(join(dir, f), 'utf8')));
+  assert.deepEqual(SAMPLE_FILES, files.map((file) => ({ file, text: readFileSync(join(dir, file), 'utf8') })));
   assert.equal(sampleDecisions().length, files.length);
 });
 
@@ -38,7 +40,7 @@ test('sample receipts are labelled everywhere: banner, flag, template link, loze
   assert.equal(v.sample, true);
   assert.equal(v.banner, SAMPLE_BANNER);
   assert.equal(v.banner, "Sample decisions: add Confluence pages labelled 'decision' to use your own");
-  assert.equal(v.decision.link, TEMPLATE_URL);
+  assert.equal(v.decision.link, `${REPO_BLOB}seed/decisions/DEC-01.md`);
   assert.match(v.status.value.label, /\(sample\)/);
   assert.equal((await ticket('Add CSV export for action items')).sample, true); // quiet too
 
@@ -46,9 +48,9 @@ test('sample receipts are labelled everywhere: banner, flag, template link, loze
   assert.match((await lozenge(d, { issueId: '2', issueKey: 'X-2' })).value.label, /sample/);
   const a = await agentCheck(makeDeps(makeStore()), 'Switch STT to self-hosted Whisper');
   assert.equal(a.sample, true);
-  assert.equal(a.decision.link, TEMPLATE_URL);
+  assert.equal(a.decision.link, `${REPO_BLOB}seed/decisions/DEC-01.md`);
   const s = await agentSearch(makeDeps(makeStore()), 'speech to text transcription');
-  assert.ok(s.sample && s.results.length && s.results.every((r) => r.sample && r.link === TEMPLATE_URL));
+  assert.ok(s.sample && s.results.length && s.results.every((r) => r.sample && r.link.startsWith(REPO_BLOB)));
 });
 
 test('sample checks are not audited (they must not feed the drift signal)', async () => {
@@ -112,4 +114,25 @@ test('a cached sample answer is not reused once the mode is real, even if the ge
   const v = await panelView(deps, { issueId: '3', issueKey: 'X-3' });
   assert.equal(hit, false);
   assert.equal(v.sample, undefined);
+});
+
+test('every sample decision links to its own seed file, which exists in the repo and is that decision', () => {
+  const decisions = sampleDecisions();
+  assert.equal(decisions.length, 11);
+  for (const d of decisions) {
+    const url = d.source.url;
+    assert.ok(url.startsWith(REPO_BLOB), url);
+    assert.equal(url.includes('#'), false, 'must not be the README anchor');
+    const rel = url.slice(REPO_BLOB.length);
+    assert.match(rel, /^seed\/decisions\/DEC-\d+\.md$/);
+    assert.ok(existsSync(join(root, rel)), `${rel} must exist`);
+    assert.equal(parseDecision(readFileSync(join(root, rel), 'utf8')).decision.id, d.id, `${rel} holds ${d.id}`);
+  }
+  assert.equal(new Set(decisions.map((d) => d.source.url)).size, 11); // one file each
+});
+
+test('Related links in sample mode use the same per-file link', async () => {
+  const mongo = await ticket('Log clickstream analytics events to MongoDB');
+  assert.equal(mongo.related.id, 'DEC-3');
+  assert.equal(mongo.related.link, `${REPO_BLOB}seed/decisions/DEC-03.md`);
 });
