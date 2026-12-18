@@ -4,7 +4,7 @@
 // deps: kv{get,set}, readState() -> { gen, sample }, index(state) -> the built index (see makeIndexCache),
 //       fetchText(), canOpenPage(pageId), writeAudit(key, receipt), recentAudit(), ensureIndexed(), now(), onCache?(bool)
 import { createHash } from 'node:crypto';
-import { buildEngine, MATCHER_VERSION } from '../matcher/index.js';
+import { buildEngine, MATCHER_VERSION, sanitize } from '../matcher/index.js';
 import { present, statusFor, forAgent, revealsDecision, ADVISORY } from './present.js';
 import { driftNote } from './drift.js';
 import { withOriginalTerms } from './terms.js';
@@ -123,8 +123,16 @@ export async function agentSearch(deps, query) {
   const idx = await deps.index(state);
   const { sample } = idx;
   const hits = idx.engine.searchDecisions(query, 50);
-  const link = new Map(idx.decisions.map((d) => [d.id, d.source?.url || null]));
+  const byId = new Map(idx.decisions.map((d) => [d.id, d]));
   const open = sample ? hits.map(() => true) : await Promise.all(hits.map((h) => canOpen(deps, idx.pageIds.get(h.id))));
-  const results = hits.filter((_, i) => open[i]).slice(0, 3).map((h) => ({ ...h, link: link.get(h.id), ...(sample && { sample: true }) }));
+  const results = hits.filter((_, i) => open[i]).slice(0, 3).map((h) => {
+    const d = byId.get(h.id);
+    const scope = sanitize(d.scope).text;
+    const excludes = (d.excludes || []).map((x) => sanitize(x, 80).text).filter(Boolean);
+    return {
+      ...h, linkText: `${h.id}: ${sanitize(h.title, 120).text}`, link: d.source?.url || null,
+      ...(scope && { scope }), ...(excludes.length && { excludes }), ...(sample && { sample: true }),
+    };
+  });
   return { results, ...(sample && { sample: true, note: SAMPLE_BANNER }), advisory: ADVISORY };
 }

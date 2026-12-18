@@ -181,3 +181,28 @@ test('the Rovo agent prompt tells it to label samples and keep owner names as pl
   assert.match(m, /never call it a recorded team decision/);
   assert.match(m, /owner names as plain text, never as links or mentions/);
 });
+
+test('search results carry linkText, link, and scope/excludes when present; sample flag on each', async () => {
+  const s = await agentSearch(makeDeps(makeStore()), 'mongodb analytics events');
+  assert.ok(s.results.length);
+  for (const r of s.results) {
+    assert.match(r.linkText, /^DEC-\d+: \S/);
+    assert.equal(r.linkText, `${r.id}: ${r.title}`);
+    assert.ok(r.link);
+    assert.equal(r.sample, true);
+  }
+  const withExcl = s.results.find((r) => r.excludes);
+  assert.ok(withExcl, 'a seed decision with Excludes shows it');
+  assert.ok(Array.isArray(withExcl.excludes) && withExcl.excludes.every((x) => typeof x === 'string'));
+  assert.ok(s.results.some((r) => r.scope));
+  const real = await agentSearch(makeDeps(makeStore([okRecord(seedDecisions()[2], 'p3')])), 'database');
+  for (const r of real.results) { assert.equal(r.sample, undefined); assert.match(r.linkText, /^DEC-\d+: /); }
+});
+
+test('the agent prompt requires linkText, Scope and Excludes in search answers', async () => {
+  const { readFileSync } = await import('node:fs');
+  const m = readFileSync(new URL('../forge-app/manifest.yml', import.meta.url), 'utf8');
+  assert.match(m, /always use the linkText field as its link text/);
+  assert.match(m, /always include Scope and Excludes when present/);
+  assert.match(m, /sample label and the plain-text owner rule to search results/);
+});
