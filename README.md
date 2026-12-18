@@ -2,6 +2,17 @@
 
 **Catch decision conflicts before they become code.**
 
+## Try it in 2 minutes
+
+1. **Install from the link.** (Installation link: Developer console, Distribution.) Sample decisions load automatically, so Jira alone is enough. Panels say "Sample" until you add your own.
+2. **Create these tickets and see what happens:**
+   - "Switch STT to self-hosted Whisper": **alert** (a rejected option is proposed).
+   - "Log clickstream analytics events to MongoDB": **stays quiet** (a related database decision, but out of scope).
+   - "Switch voice replies to Amazon Polly": **alert from the active decision** (DEC-10), not the superseded one (DEC-9).
+3. **Add your own decision:** copy the [decision template](#decision-template) into a Confluence page and give it the label `decision`. Real decisions replace the samples automatically.
+4. **Connect a coding agent over MCP:** an admin turns on `check_change` and `search_decisions` under *Apps > Sites > your site > Connected apps > Decision Guard > Enable tools*, then add the server as described in [Use it from a coding agent](#use-it-from-a-coding-agent-mcp).
+5. **Rovo agent:** needs Rovo enabled on the site.
+
 Search tells you what your team decided. Decision Guard checks whether the work you're about to do respects it.
 
 Teams record decisions in Confluence, then forget them. AI coding agents never saw them in the first place.
@@ -65,9 +76,26 @@ computed from the audit log, one count per issue, with no extra UI and no notifi
   `read:page:confluence`, `read:label:confluence`, `search:confluence`, plus `storage:app`. The app never writes to Jira or Confluence.
 - **Restricted decisions:** the panel and both MCP tools check, as the calling user, whether they can open the decision page.
   If they can't, the receipt shows only "A restricted decision may apply. Ask the decision owner." No title, owner or evidence.
-  `search_decisions` drops results the user can't open. If the permission check fails for any reason, it fails closed.
+  `search_decisions` ranks every match, drops the ones the user can't open, then returns the first 3, so a restricted decision neither appears nor shortens the list. If the permission check fails for any reason, it fails closed.
 - **Audit log:** issue key (or a hash for MCP checks), decision id, rule, class, matcher version, time. Never ticket text.
 - **Decision text is data:** capped, sanitised and flagged if it reads like an instruction. The LLM explains receipts; it never decides conflicts.
+
+## Sample mode
+
+When no real decision is indexed, the engine runs on the bundled seed decisions (`seed/decisions`, mirrored into
+`src/sample/` for the Forge bundle: `npm run gen:sample`). Everything is labelled: a panel banner ("Sample decisions:
+add Confluence pages labelled 'decision' to use your own"), a "Sample" tag on every receipt, "(sample)" on the
+lozenge, `sample: true` in agent output, and decision links that point to the template in this repo. Sample checks
+are not written to the audit log, so they never feed the drift signal. As soon as one real decision is indexed,
+samples are gone. A page that only parses as malformed does not count as a real decision.
+It needs no extra scopes and no Confluence content.
+
+## Freshness and timing
+
+- The panel footer and the index page show "Decisions last synced N min ago", or the failure reason if the last sync failed.
+- Each check logs one JSON line (`dg.check`: total, storage and Atlassian API ms, cache hit or miss; no ticket text).
+  Storage and API figures are sums of call durations, so overlapping calls can exceed the total.
+  Read p50 and p95 with `cd forge-app && forge logs -e production --since 1d -n 1000 | node ../scripts/log-stats.js`.
 
 ## Use it from a coding agent (MCP)
 

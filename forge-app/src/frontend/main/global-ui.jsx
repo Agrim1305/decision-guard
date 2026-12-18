@@ -42,6 +42,15 @@ const App = () => {
             </Text>
           ) : <Text>Loading...</Text>}
           {s && <Text><Strong>{s.freshness}</Strong></Text>}
+          <SectionMessage title="Try it in 2 minutes">
+            <Stack space="space.050">
+              <Text>1. Install from the link. Sample decisions load automatically.</Text>
+              <Text>2. Create these tickets: "Switch STT to self-hosted Whisper" (alert), "Log clickstream analytics events to MongoDB" (quiet, out of scope), "Switch voice replies to Amazon Polly" (alert from the active decision, not the superseded one).</Text>
+              <Text>3. Add your own: use the decision template and the label "decision".</Text>
+              <Text>4. Coding agent: an admin turns on the tools under Connected apps, then add the MCP server (see README).</Text>
+              <Text>5. The Rovo agent needs Rovo enabled on the site.</Text>
+            </Stack>
+          </SectionMessage>
           <Inline space="space.100">
             <Button onClick={reindex} isDisabled={busy}>{busy ? 'Re-indexing...' : 'Re-index'}</Button>
             <Button onClick={load}>Refresh</Button>
