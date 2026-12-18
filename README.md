@@ -182,7 +182,7 @@ This project's own design decisions are written in this template in `docs/decisi
 
 **Read-only scopes.** The app never writes to Jira or Confluence. We gave up comments and labels on tickets, and instant removal: deleted-page events need write scopes, so a deleted decision stops alerting at the next hourly reconcile.
 
-**KVS instead of an external database.** Nothing leaves Atlassian's infrastructure, there is no service to secure, and uninstalling removes the storage. We gave up query power: the whole index is read on every check, which is the limit in [Scale](#scale).
+**KVS instead of an external database.** Nothing leaves Atlassian's infrastructure, there is no service to secure, and uninstalling removes the storage. We gave up query power: the whole index is read from KVS when a container starts and after any index change, which is the limit in [Scale](#scale).
 
 ## Security model
 
@@ -194,8 +194,8 @@ This project's own design decisions are written in this template in `docs/decisi
 
 ## Scale
 
-On 10,000 synthetic decisions the matcher is not the limit: building the engine takes 430 ms, a `check_change` is 3.03 ms at p95, and heap is 42 MB. The limit is loading the index from KVS: 200 round trips, about 40 s (estimated from the app's own log timings), against a 25 s UI limit. That is reached at about 6,303 decisions, and the hourly reconcile stalls at about 1,512.
-Memory (256 MB configured) is reached at about 42,151. Everything is synthetic and linearly extrapolated; see [eval/BENCHMARK.md](eval/BENCHMARK.md) for the table, the sources for each limit, and the fixes (none built).
+On 10,000 synthetic decisions the matcher is not the limit: building the engine takes 428 ms, a `check_change` is 3.00 ms at p95, and heap is 42 MB. A receipt cache hit costs 2 KVS calls at any size, down from 202 at 10,000 decisions, and a miss with the engine already held costs 5. The cost that remains is loading the index from KVS on a cold start or after an index change: 200 round trips, about 40 s (estimated from the app's own log timings), against a 25 s UI limit, reached at about 6,303 decisions.
+The rebuild is resumable: a first build of 10,000 pages takes about 2.5 hours across 50 invocations, an unchanged run fetches 0 page bodies, and one edited page fetches 1. Memory (256 MB configured) is reached at about 42,150 decisions. Everything is synthetic and linearly extrapolated; see [eval/BENCHMARK.md](eval/BENCHMARK.md) for the before and after tables, the sources for each limit, and the fixes still not built.
 
 ## Decision Guard checked its own change
 
@@ -249,5 +249,5 @@ decision) stops the work for a human.
 - Lexical matching misses paraphrases.
 - Polarity (moving toward or away from an option) is read from cue words, not meaning, so a plan that restates a chosen option next to such words can raise a false `reverses-chosen` alert (see the second case above).
 - The MCP check is advisory: an agent can ignore the receipt.
-- Scale: the index is read from KVS on every check (200 round trips at 10,000 decisions), which breaks the 25 s UI limit at about 6,303 decisions; fixes are named in `eval/BENCHMARK.md` and not built. The KVS query page size is our own 50; the platform maximum is not documented on the limits page.
+- Scale: the index is loaded from KVS when a container starts and after any index change (200 round trips at 10,000 decisions), which breaks the 25 s UI limit at about 6,303 decisions; the fix (a pre-built index in chunks) is named in `eval/BENCHMARK.md` and not built. The KVS query page size is our own 50; the platform maximum is not documented on the limits page.
 - The benchmark is synthetic and its KVS timings are estimated from the app's own logs on a 15-record install, so they are a lower bound.

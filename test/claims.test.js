@@ -79,9 +79,12 @@ test('README benchmark figures match eval/benchmark.json, and BENCHMARK.md is ex
     `heap is ${h.heapMB}`,
     `${h.roundTrips} round trips, about ${h.coldLoadP50}`,
     `reached at about ${h.breakColdLoadUi} decisions`,
-    `stalls at about ${h.breakReconcile}`,
     `Memory (256 MB configured) is reached at about ${h.breakMemory}`,
-    `(${h.roundTrips} round trips at ${h.decisions} decisions), which breaks the 25 s UI limit at about ${h.breakColdLoadUi} decisions`,
+    `(200 round trips at ${h.decisions} decisions), which breaks the 25 s UI limit at about ${h.breakColdLoadUi} decisions`,
+    `costs ${h.hitCalls} KVS calls at any size, down from ${h.beforeHitCalls} at ${h.decisions} decisions`,
+    `a miss with the engine already held costs ${h.warmMissCalls}`,
+    `a first build of ${h.decisions} pages takes about ${h.firstBuildHours} across ${h.firstBuildInvocations} invocations`,
+    `an unchanged run fetches ${h.unchangedBodies} page bodies, and one edited page fetches ${h.editBodies}`,
   ]) assert.ok(readme.includes(claim), `README does not say: "${claim}"`);
   assert.ok(readme.includes(`against a ${LIMITS.uiSeconds} s UI limit`));
   assert.match(read('eval/BENCHMARK.md'), /\*\*The decisions in this benchmark are synthetic\.\*\*/);
