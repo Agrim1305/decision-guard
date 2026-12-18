@@ -1,0 +1,173 @@
+{
+  "generatedAt": "2026-12-18",
+  "node": "v24.24.0",
+  "platform": "darwin/arm64",
+  "matcherVersion": "0.1.2",
+  "seed": 20261218,
+  "tickets": 200,
+  "kvs": {
+    "source": "estimated from the app's own `dg.check` log timings (storage_ms of cache-miss MCP calls divided by their number of KVS calls)",
+    "environment": "the development install, the only one with MCP traffic; production has panel and lozenge lines only, whose overlapping calls cannot be divided cleanly",
+    "caveat": "The installs hold 15 records, so a 50-record page (about 40 to 50 KB) may take longer per call than these small reads. Treat the cold-load figures as a lower bound.",
+    "samples": 13,
+    "derivedAt": "2026-12-18",
+    "limitsReadOn": "2026-12-18",
+    "perCallMsP50": 198.3,
+    "perCallMsP95": 223.5,
+    "confluenceCallMs": 142.8
+  },
+  "rows": [
+    {
+      "n": 100,
+      "serializedBytes": 93412,
+      "avgRecordBytes": 934,
+      "maxRecordBytes": 1084,
+      "pages": 2,
+      "readUnits": 10,
+      "maxColdLoadsPerMin": 400,
+      "buildMs": 4.815208000000013,
+      "check": {
+        "p50": 0.0442910000000154,
+        "p95": 0.053665999999992664,
+        "p99": 0.061166000000014265
+      },
+      "search": {
+        "p50": 0.007708000000008042,
+        "p95": 0.01129099999999994,
+        "p99": 0.012374999999991587
+      },
+      "heapRecordsMB": 0.10457611083984375,
+      "heapEngineMB": 0.40927886962890625,
+      "heapTotalMB": 0.51385498046875,
+      "coldLoadP50S": 0.3966,
+      "coldLoadP95S": 0.447,
+      "requestP95S": 0.45186887400000003
+    },
+    {
+      "n": 500,
+      "serializedBytes": 464789,
+      "avgRecordBytes": 930,
+      "maxRecordBytes": 1108,
+      "pages": 10,
+      "readUnits": 50,
+      "maxColdLoadsPerMin": 80,
+      "buildMs": 21.800542000000007,
+      "check": {
+        "p50": 0.15674999999998818,
+        "p95": 0.17704199999997172,
+        "p99": 0.2177920000000313
+      },
+      "search": {
+        "p50": 0.030750000000011823,
+        "p95": 0.042374999999992724,
+        "p99": 0.049374999999997726
+      },
+      "heapRecordsMB": 0.689666748046875,
+      "heapEngineMB": 1.4736099243164062,
+      "heapTotalMB": 2.1632766723632812,
+      "coldLoadP50S": 1.983,
+      "coldLoadP95S": 2.235,
+      "requestP95S": 2.256977584
+    },
+    {
+      "n": 1000,
+      "serializedBytes": 930037,
+      "avgRecordBytes": 930,
+      "maxRecordBytes": 1111,
+      "pages": 20,
+      "readUnits": 100,
+      "maxColdLoadsPerMin": 40,
+      "buildMs": 44.404166999999916,
+      "check": {
+        "p50": 0.28795900000000074,
+        "p95": 0.32350000000008095,
+        "p99": 0.34141699999997854
+      },
+      "search": {
+        "p50": 0.061958000000004176,
+        "p95": 0.08537499999999909,
+        "p99": 0.09962499999994634
+      },
+      "heapRecordsMB": 1.3785476684570312,
+      "heapEngineMB": 2.867034912109375,
+      "heapTotalMB": 4.245582580566406,
+      "coldLoadP50S": 3.966,
+      "coldLoadP95S": 4.47,
+      "requestP95S": 4.514727667
+    },
+    {
+      "n": 5000,
+      "serializedBytes": 4650674,
+      "avgRecordBytes": 930,
+      "maxRecordBytes": 1123,
+      "pages": 100,
+      "readUnits": 500,
+      "maxColdLoadsPerMin": 8,
+      "buildMs": 214.15779199999997,
+      "check": {
+        "p50": 1.3609169999999722,
+        "p95": 1.5021249999999782,
+        "p99": 1.5621249999999236
+      },
+      "search": {
+        "p50": 0.29720799999995506,
+        "p95": 0.41316699999970297,
+        "p99": 0.49358299999994415
+      },
+      "heapRecordsMB": 6.894371032714844,
+      "heapEngineMB": 14.113365173339844,
+      "heapTotalMB": 21.007736206054688,
+      "coldLoadP50S": 19.83,
+      "coldLoadP95S": 22.35,
+      "requestP95S": 22.565659917
+    },
+    {
+      "n": 10000,
+      "serializedBytes": 9307287,
+      "avgRecordBytes": 931,
+      "maxRecordBytes": 1134,
+      "pages": 200,
+      "readUnits": 1000,
+      "maxColdLoadsPerMin": 4,
+      "buildMs": 429.5244160000002,
+      "check": {
+        "p50": 2.745582999999897,
+        "p95": 3.027874999999767,
+        "p99": 3.247667000000547
+      },
+      "search": {
+        "p50": 0.5857500000001892,
+        "p95": 0.8193339999997988,
+        "p99": 0.9733329999999114
+      },
+      "heapRecordsMB": 13.795028686523438,
+      "heapEngineMB": 27.95911407470703,
+      "heapTotalMB": 41.75414276123047,
+      "coldLoadP50S": 39.66,
+      "coldLoadP95S": 44.7,
+      "requestP95S": 45.132552291
+    }
+  ],
+  "breaks": {
+    "memoryDecisions": 42151,
+    "memoryDecisionsDefault": 103462,
+    "coldLoadUiDecisions": 6303,
+    "coldLoadUiTwoLoads": 3151,
+    "coldLoadActionDecisions": 13867,
+    "readQuotaDecisions": 40000,
+    "reconcileDecisions": 1512,
+    "reconcileMaxDecisions": 4538,
+    "firstBuildDecisions": 340
+  },
+  "limits": {
+    "uiSeconds": 25,
+    "actionSeconds": 55,
+    "rebuildSeconds": 300,
+    "rebuildMaxSeconds": 900,
+    "memoryMB": 256,
+    "readUnitsPerMin": 4000,
+    "readUnitBytes": 10240,
+    "valueBytes": 245760
+  },
+  "kvsPage": 50
+}

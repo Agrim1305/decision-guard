@@ -9,7 +9,8 @@
     "eval": "node eval/run.js",
     "eval:dev": "node eval/run.js --dev",
     "eval:blind": "node eval/run.js --blind",
-    "gen:sample": "node scripts/gen-sample.js"
+    "gen:sample": "node scripts/gen-sample.js",
+    "bench": "node --expose-gc eval/bench.js"
   },
   "engines": {
     "node": ">=22"

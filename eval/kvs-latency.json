@@ -1,0 +1,11 @@
+{
+  "source": "estimated from the app's own `dg.check` log timings (storage_ms of cache-miss MCP calls divided by their number of KVS calls)",
+  "environment": "the development install, the only one with MCP traffic; production has panel and lozenge lines only, whose overlapping calls cannot be divided cleanly",
+  "caveat": "The installs hold 15 records, so a 50-record page (about 40 to 50 KB) may take longer per call than these small reads. Treat the cold-load figures as a lower bound.",
+  "samples": 13,
+  "derivedAt": "2026-12-18",
+  "limitsReadOn": "2026-12-18",
+  "perCallMsP50": 198.3,
+  "perCallMsP95": 223.5,
+  "confluenceCallMs": 142.8
+}
