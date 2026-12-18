@@ -160,6 +160,10 @@ This project's own design decisions are written in this template in `docs/decisi
 
 ## Decision Guard checked its own change
 
+The coding agent runs `check_change` on its plan before editing, as `AGENTS.md` requires. Two real cases:
+
+### 1. A true positive: the index page (DEC-103)
+
 While adding the index page to Jira's Apps menu, the coding agent ran `check_change` on its plan, as `AGENTS.md` requires.
 
 - **Receipt:** `review`, CONTRADICTS. Decision: [DEC-103: Showing decision evidence](docs/decisions/DG-3.md) (owner Agrim Sharma, 2026-12-18).
@@ -171,6 +175,21 @@ While adding the index page to Jira's Apps menu, the coding agent ran `check_cha
 
 The receipt is advisory, and here it caught a real gap that the agent's own reading missed.
 
+### 2. A false positive: the "s" token fix (DEC-101)
+
+While fixing a stray one-letter match term, the agent's plan restated the chosen option of
+[DEC-101: Conflict detection method](docs/decisions/DG-1.md) ("BM25 retrieval plus explicit rules") next to words
+like "stays".
+
+- **Receipt:** `review`, CONTRADICTS, rule `reverses-chosen`, matched "Retrieval", "BM25", "plus", "explicit", "rules".
+  Verify: "Propose superseding DEC-101 first."
+- **The stop:** the agent made no edits, reported the receipt, and said it looked like a false positive. It did not reword
+  the plan to get a quiet result.
+- **The verdict (the owner's):** false positive, proceed. The change keeps BM25 plus explicit rules.
+- **Why it fired:** the polarity cues read wording, not meaning. A plan that restates the chosen option beside away-style
+  words looks like moving away from it. This is the same family as the lexical limits under [Limits](#limits) (paraphrases and polarity), and no engine rule was changed for it.
+  The receipt stayed advisory: a human read it and decided.
+
 ## Limits
 
 - Small evaluation: 61 tickets, and the holdout is partly spent (one error was fixed after it was seen). A blind set from a different AI is the real next test.
@@ -180,4 +199,5 @@ The receipt is advisory, and here it caught a real gap that the agent's own read
 
 - It relies on the template. Free-form decisions go through the Rovo agent instead of automatic alerts.
 - Lexical matching misses paraphrases.
+- Polarity (moving toward or away from an option) is read from cue words, not meaning, so a plan that restates a chosen option next to such words can raise a false `reverses-chosen` alert (see the second case above).
 - The MCP check is advisory: an agent can ignore the receipt.
