@@ -1,0 +1,70 @@
+modules:
+  global:ui:
+    - key: global-ui
+      resource: main
+      render: native
+      resolver:
+        function: resolver
+      title: Global App
+      icon: resource:icons;icon.svg
+  jira:issuePanel:
+    - key: jira-issue-panel
+      resource: main-ui-kit/entry
+      resolver:
+        function: resolver-2
+      render: native
+      title: Issue panel
+      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+  rovo:mcp:
+    - key: decision-guard-mcp
+      name: Decision Guard
+      tools:
+        - decision-guard-ping
+  action:
+    - key: decision-guard-ping
+      name: Ping Decision Guard
+      function: ping-fn
+      actionVerb: GET
+      description: Health check for Decision Guard. Use when the user asks whether Decision Guard is working.
+      inputs:
+        message:
+          title: Message
+          type: string
+          required: true
+          description: Any short text to echo back.
+  rovo:agent:
+    - key: decision-guard-agent
+      name: Decision Guard
+      description: Checks work against team decisions recorded in Confluence.
+      prompt: You are Decision Guard. For now, call the ping action when asked whether you are working.
+      conversationStarters:
+        - Are you working?
+      actions:
+        - decision-guard-ping
+  function:
+    - key: ping-fn
+      handler: mcp.ping
+    - key: resolver
+      handler: global-ui.handler
+    - key: resolver-2
+      handler: jira-issue-panel.handler
+resources:
+  - key: main
+    path: src/frontend/main/global-ui.jsx
+  - key: icons
+    path: icons
+  - key: main-ui-kit
+    path: src/frontend/main-ui-kit
+    entry:
+      entry: jira-issue-panel.jsx
+app:
+  runtime:
+    name: nodejs26.x
+    memoryMB: 256
+    architecture: arm64
+  compatibility:
+    jira:
+      required: true
+    confluence:
+      required: false
+  id: ari:cloud:ecosystem::app/c0ccb3de-0244-442d-9f42-59ae6452bc3f
