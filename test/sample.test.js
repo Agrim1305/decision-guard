@@ -40,7 +40,7 @@ test('sample receipts are labelled everywhere: banner, flag, template link, loze
   assert.equal(v.sample, true);
   assert.equal(v.banner, SAMPLE_BANNER);
   assert.equal(v.banner, "Sample decisions: add Confluence pages labelled 'decision' to use your own");
-  assert.equal(v.decision.link, `${REPO_BLOB}seed/decisions/DEC-01.md`);
+  assert.equal(v.decision.link, `${REPO_BLOB}seed/decisions/DEC-01.md?plain=1`);
   assert.match(v.status.value.label, /\(sample\)/);
   assert.equal((await ticket('Add CSV export for action items')).sample, true); // quiet too
 
@@ -48,7 +48,7 @@ test('sample receipts are labelled everywhere: banner, flag, template link, loze
   assert.match((await lozenge(d, { issueId: '2', issueKey: 'X-2' })).value.label, /sample/);
   const a = await agentCheck(makeDeps(makeStore()), 'Switch STT to self-hosted Whisper');
   assert.equal(a.sample, true);
-  assert.equal(a.decision.link, `${REPO_BLOB}seed/decisions/DEC-01.md`);
+  assert.equal(a.decision.link, `${REPO_BLOB}seed/decisions/DEC-01.md?plain=1`);
   const s = await agentSearch(makeDeps(makeStore()), 'speech to text transcription');
   assert.ok(s.sample && s.results.length && s.results.every((r) => r.sample && r.link.startsWith(REPO_BLOB)));
 });
@@ -123,7 +123,8 @@ test('every sample decision links to its own seed file, which exists in the repo
     const url = d.source.url;
     assert.ok(url.startsWith(REPO_BLOB), url);
     assert.equal(url.includes('#'), false, 'must not be the README anchor');
-    const rel = url.slice(REPO_BLOB.length);
+    assert.ok(url.endsWith('?plain=1'), 'plain=1 shows the file line by line');
+    const rel = url.slice(REPO_BLOB.length).replace(/\?plain=1$/, '');
     assert.match(rel, /^seed\/decisions\/DEC-\d+\.md$/);
     assert.ok(existsSync(join(root, rel)), `${rel} must exist`);
     assert.equal(parseDecision(readFileSync(join(root, rel), 'utf8')).decision.id, d.id, `${rel} holds ${d.id}`);
@@ -134,5 +135,28 @@ test('every sample decision links to its own seed file, which exists in the repo
 test('Related links in sample mode use the same per-file link', async () => {
   const mongo = await ticket('Log clickstream analytics events to MongoDB');
   assert.equal(mongo.related.id, 'DEC-3');
-  assert.equal(mongo.related.link, `${REPO_BLOB}seed/decisions/DEC-03.md`);
+  assert.equal(mongo.related.link, `${REPO_BLOB}seed/decisions/DEC-03.md?plain=1`);
+});
+
+test('a receipt cached before the link change is not reused; its sample link points to seed/decisions/', async () => {
+  const { cacheHash, RECEIPT_VERSION, GEN_KEY } = await import('../src/check/service.js');
+  assert.ok(RECEIPT_VERSION >= 3, 'receipts cached before the ?plain=1 link change must not be reused');
+  const store = makeStore();
+  const text = 'Switch STT to self-hosted Whisper';
+  const gen = await store.kv.get(GEN_KEY);
+  const oldLink = 'https://github.com/Agrim1305/decision-guard#decision-template';
+  const old = (await ticket(text)); // a current-shape receipt, then rewritten to the old link
+  const staleReceipt = { ...old, decision: { ...old.decision, link: oldLink } };
+  // Written by the previous receipt version (links were the README anchor).
+  await store.kv.set('check:1', { hash: cacheHash({ gen, sample: true, text, receiptVersion: RECEIPT_VERSION - 1 }), receipt: staleReceipt, sample: true });
+  const deps = makeDeps(store, { text });
+  let hit;
+  deps.onCache = (h) => { hit = h; };
+  const v = await panelView(deps, { issueId: '1', issueKey: 'X-1' });
+  assert.equal(hit, false);
+  assert.ok(v.decision.link.startsWith(`${REPO_BLOB}seed/decisions/`), v.decision.link);
+  assert.notEqual(v.decision.link, oldLink);
+
+  // And the same holds for every surface that returns a sample receipt.
+  assert.match((await agentCheck(makeDeps(makeStore()), text)).decision.link, /\/seed\/decisions\/DEC-01\.md\?plain=1$/);
 });

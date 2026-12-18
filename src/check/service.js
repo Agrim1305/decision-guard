@@ -13,7 +13,7 @@ import { describeSync, syncOrBackfill } from './freshness.js';
 
 // Bump RECEIPT_VERSION whenever receipt logic or its shape changes (anything that makes an old cached
 // answer wrong), so entries written by older code are never reused. MATCHER_VERSION covers the engine only.
-export const RECEIPT_VERSION = 2;
+export const RECEIPT_VERSION = 3; // 3: sample links point to seed files with ?plain=1
 export const GEN_KEY = 'meta:gen';
 export const REBUILD_KEY = 'meta:rebuild';
 export const SYNC_KEY = 'meta:sync';

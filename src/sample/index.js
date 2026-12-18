@@ -3,9 +3,10 @@
 import { parseDecision } from '../matcher/index.js';
 import { SAMPLE_FILES } from './texts.js';
 
-// Each sample decision links to its own file in the repo, so the full decision can be read.
+// Each sample decision links to its own file in the repo. ?plain=1 makes GitHub show the file line
+// by line instead of rendering the markdown into one paragraph (the seed files are unchanged).
 export const REPO_BLOB = 'https://github.com/Agrim1305/decision-guard/blob/main/';
-export const sampleLink = (file) => `${REPO_BLOB}seed/decisions/${file}`;
+export const sampleLink = (file) => `${REPO_BLOB}seed/decisions/${file}?plain=1`;
 export const SAMPLE_BANNER = "Sample decisions: add Confluence pages labelled 'decision' to use your own";
 
 export const sampleDecisions = () => SAMPLE_FILES
