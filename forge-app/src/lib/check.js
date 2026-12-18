@@ -54,13 +54,12 @@ async function writeAudit(issueKey, receipt) {
   }, { ttl: { unit: 'DAYS', value: AUDIT_DAYS } });
 }
 
-// Audit entries from the last 30 days. Keys are audit:<zero-padded ms>:..., so a range query is enough.
+// Audit entries (they expire after 90 days; driftFor keeps only the last 30).
 async function recentAudit() {
-  const since = `audit:${String(Date.now() - 30 * 86400000).padStart(14, '0')}`;
   const out = [];
   let cursor;
   do {
-    let q = kvs.query().where('key', WhereConditions.between(since, 'audit:~')).limit(100);
+    let q = kvs.query().where('key', WhereConditions.beginsWith('audit:')).limit(50);
     if (cursor) q = q.cursor(cursor);
     const res = await q.getMany();
     out.push(...res.results.map((r) => r.value));
