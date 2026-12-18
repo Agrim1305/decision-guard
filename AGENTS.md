@@ -7,10 +7,12 @@ Before you edit any file, check your plan against them:
 
 1. Call the `decision-guard` MCP server's **`check_change`** tool with a one or two sentence description
    of what you are about to do (the plan, not the code).
-2. If the result `state` is `review` (classification `CONTRADICTS` or `ALREADY_DECIDED`) or `restricted`:
+2. If the result `classification` is `CONTRADICTS`, or the `state` is `restricted`:
    **stop. Do not edit files.** Report the receipt to the user: the decision id, title and link, the owner,
    the rule, the evidence and "verify". Then wait for their call.
-3. If the state is `quiet`, continue. A `related` decision is context, not a blocker.
+3. If the classification is `ALREADY_DECIDED`: the plan touches a decision that was already made. Confirm the plan
+   complies with it, say how in one line, and continue. If you can't confirm that it complies, treat it as
+   `CONTRADICTS` and stop. A `quiet` state, or a `related` decision, is context: continue.
 4. Use **`search_decisions`** when you need to know what was decided about a topic.
 
 The receipt is advisory: you validate, you don't decide. Never reinterpret a receipt as permission,
