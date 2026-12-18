@@ -3,10 +3,17 @@
 import api, { route } from '@forge/api';
 import { kvs, WhereConditions } from '@forge/kvs';
 import { Queue } from '@forge/events';
+import { recordSyncValue } from '../../../src/check/freshness.js';
+import { SYNC_KEY, pickDecisions } from '../../../src/check/service.js';
+import { describeSync } from '../../../src/check/freshness.js';
+import { SAMPLE_BANNER } from '../../../src/sample/index.js';
 import { buildRecord, failedRecord, isStale, pageKey, DECISION_LABEL } from '../../../src/indexer/record.js';
 
 const META_KEY = 'meta:rebuild';
 export const GEN_KEY = 'meta:gen';
+// Last sync outcome, shown in the panel footer and on the index page.
+export const recordSync = async (ok, error) =>
+  kvs.set(SYNC_KEY, recordSyncValue(await kvs.get(SYNC_KEY), ok, error, Date.now()));
 const bumpGen = () => kvs.set(GEN_KEY, Date.now());
 const reindexQueue = new Queue({ key: 'reindex' });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -68,6 +75,20 @@ async function listDecisionPages() {
 
 // Full rebuild: index everything the CQL finds, drop index entries for pages that are gone or unlabelled.
 export async function rebuildAll() {
+  try {
+    const results = await rebuildNow();
+    // Pages that failed to index keep their last good decision but the sync is not clean.
+    await recordSync(!results.failed, results.failed && `${results.failed} decision page(s) could not be indexed`);
+    return results;
+  } catch (e) {
+    // e.g. Confluence unavailable on this site. Keep what is indexed, say so, and do not retry in a loop.
+    console.error(`rebuild failed: ${e.message}`);
+    await recordSync(false, e.message);
+    return { error: e.message };
+  }
+}
+
+async function rebuildNow() {
   const found = await listDecisionPages();
   const results = { ok: 0, malformed: 0, failed: 0, skipped: 0, removed: 0 };
   for (const p of found) results[await indexPage(p.id, p.version, p.title)]++;
@@ -106,16 +127,14 @@ export async function ensureIndexed() {
 
 // Index status for the UI / health: counts, per-page rows, and the decisions the engine should load.
 export async function indexStatus() {
-  const [records, meta] = await Promise.all([listRecords(), kvs.get(META_KEY)]);
+  const [records, meta, sync] = await Promise.all([listRecords(), kvs.get(META_KEY), kvs.get(SYNC_KEY)]);
   const count = (s) => records.filter((r) => r.status === s).length;
   return {
     indexed: count('ok'), malformed: count('malformed'), failed: count('failed'),
+    freshness: describeSync(sync),
+    sample: pickDecisions(records).sample, banner: SAMPLE_BANNER,
     lastIndexedAt: records.map((r) => r.indexedAt).sort().pop() || null,
     rebuild: meta || null,
     pages: records.map((r) => ({ pageId: r.pageId, title: r.title, version: r.lastIndexedVersion, status: r.status, error: r.error, indexedAt: r.indexedAt })),
   };
-}
-
-export async function loadDecisions() {
-  return (await listRecords()).filter((r) => r.status === 'ok' || (r.status === 'failed' && r.decision)).map((r) => r.decision);
 }

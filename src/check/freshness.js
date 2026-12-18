@@ -1,0 +1,20 @@
+// "Decisions last synced N min ago", or the failure if the last sync failed. Pure.
+// sync: { ok, at, lastOkAt, error } as written by recordSync() in the indexer, or undefined.
+
+const ago = (ms) => {
+  const min = Math.max(0, Math.floor(ms / 60000));
+  if (min < 1) return 'less than 1 min ago';
+  if (min < 120) return `${min} min ago`;
+  return min < 2880 ? `${Math.floor(min / 60)} h ago` : `${Math.floor(min / 1440)} days ago`;
+};
+
+export function recordSyncValue(prev, ok, error, at) {
+  return { ok, at, lastOkAt: ok ? at : prev?.lastOkAt || null, error: ok ? null : String(error || 'unknown error').slice(0, 200) };
+}
+
+export function describeSync(sync, now = Date.now()) {
+  if (!sync) return 'Decisions have not been synced yet.';
+  if (sync.ok) return `Decisions last synced ${ago(now - sync.at)}`;
+  const last = sync.lastOkAt ? ` Last successful sync: ${ago(now - sync.lastOkAt)}.` : '';
+  return `Decisions sync failed: ${sync.error}.${last}`;
+}

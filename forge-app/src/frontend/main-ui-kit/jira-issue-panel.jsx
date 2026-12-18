@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, {
-  Box, Heading, Inline, Link, Lozenge, SectionMessage, Spinner, Stack, Strong, Tag, TagGroup, Text, useProductContext,
+  Em, Inline, Link, Lozenge, SectionMessage, Spinner, Stack, Strong, Tag, TagGroup, Text, useProductContext,
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
 
@@ -61,6 +61,15 @@ const App = () => {
 
   if (!v) return <Inline space="space.100"><Spinner size="small" /><Text>Checking decisions...</Text></Inline>;
   if (v.state === 'error') return <SectionMessage appearance="error"><Text>{v.message}</Text></SectionMessage>;
+  return (
+    <Stack space="space.150">
+      <Body v={v} />
+      {v.freshness && <Text><Em>{v.freshness}</Em></Text>}
+    </Stack>
+  );
+};
+
+const Body = ({ v }) => {
   const banner = v.sample && <SectionMessage appearance="information"><Text>{v.banner}</Text></SectionMessage>;
   if (v.state === 'review') return <Stack space="space.100">{banner}<Review v={v} /></Stack>;
   if (v.state === 'restricted') return <SectionMessage appearance="warning" title="Review suggested"><Text>{v.message}</Text></SectionMessage>;

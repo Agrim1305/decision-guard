@@ -9,8 +9,10 @@ import { present, statusFor, forAgent, revealsDecision, ADVISORY } from './prese
 import { driftNote } from './drift.js';
 import { withOriginalTerms } from './terms.js';
 import { sampleDecisions, SAMPLE_BANNER } from '../sample/index.js';
+import { describeSync } from './freshness.js';
 
 export const GEN_KEY = 'meta:gen';
+export const SYNC_KEY = 'meta:sync';
 const sha = (s) => createHash('sha256').update(s).digest('hex');
 
 // Real decisions win outright. Samples are used only when there is nothing real to check against;
@@ -59,7 +61,8 @@ export async function viewOf(deps, { receipt, sample }) {
 }
 
 export async function panelView(deps, args) {
-  return viewOf(deps, await checkIssue(deps, args));
+  const [view, sync] = await Promise.all([checkIssue(deps, args).then((r) => viewOf(deps, r)), deps.kv.get(SYNC_KEY)]);
+  return { ...view, freshness: describeSync(sync, deps.now()) };
 }
 
 // Lozenge: no user, so only the class is shown, never a decision.
