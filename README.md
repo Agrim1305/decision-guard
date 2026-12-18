@@ -37,6 +37,14 @@ From the **first, untouched run** on a holdout set written before the matcher ex
 |---|---|---|---|
 | 0.91 (10 of 11) | 0.77 (10 of 13) | 0.14 (1 of 7) | 1.00 |
 
+Holdout run 1 as counts (alert = predicted CONTRADICTS or ALREADY_DECIDED; 13 of the 20 holdout tickets are real conflicts, 7 are not):
+
+| TP | FP | FN | TN | precision | recall | false-positive rate |
+|---|---|---|---|---|---|---|
+| 10 | 1 | 3 | 6 | 10/11 | 10/13 | 1/7 |
+
+The dev set is the tuning set, so dev numbers are a regression check and not a claim; only the holdout run above is reported as a result.
+
 - The one false alert exposed a real bug. It's fixed (with a regression test), and the holdout is logged as partly spent.
 - The three misses are paraphrases with no shared identifying words. They're left unfixed on purpose, and documented as the reason embeddings are the next step.
 - The matcher takes under 0.1 ms at p50 and p95 (pure engine, no network). Exact figures are in `eval/RESULTS.md`.
@@ -53,6 +61,10 @@ BM25 retrieves the top 3 candidate decisions. Explicit rules then decide, in ord
 5. Only shares the topic → **RELATED** (shown quietly, never an alert)
 
 Superseded decisions never alert, and decisions under review never alert. An LLM never decides whether a conflict fires. See `ARCHITECTURE.md`.
+
+## How the engine reads intent
+
+Each decision becomes a weighted BM25 document, with title, aliases and the chosen option counted more than context, and a ticket is lowercased, stripped of apostrophe suffixes, stemmed lightly, and has a few multi-word phrases and synonyms folded together ("self-hosted", "speech to text"). BM25 retrieves the top 3 candidate decisions, plus any decision whose uniquely identifying option words the ticket uses. Each candidate then goes through the rules in order: a proposed rejected option, a move away from the chosen option, a broken "must not" constraint, and, for the top candidate only, re-opening a settled choice. Direction comes from cue words: "switch", "adopt" and "add" read as moving toward something, "migrate off", "remove" and "stop using" as moving away, and "explain" or "document" mark a mention that never alerts, while "evaluate", "compare" and "alternatives" mark re-opening. A decision's `Excludes` list is its scope guard: if the ticket uses an excluded term, a rejected-option hit drops to RELATED and stays quiet (MongoDB for analytics events, for example). SUPERSEDED and ARCHIVED decisions are not indexed, because their chosen and rejected options are history and would alert against the decision that replaced them (Polly was chosen in the superseded DEC-9 and rejected in the active DEC-10); a decision is superseded only when its page says so, never by date. UNDER_REVIEW decisions are indexed so they can show as RELATED, but they never alert, since a decision the team is already reconsidering should not block work. It reads words, not meaning, so paraphrases with no shared identifying terms are missed (see Limits).
 
 ## Request flow
 
@@ -108,7 +120,7 @@ It needs no extra scopes and no Confluence content.
    <your-agent> mcp add --transport http decision-guard https://mcp.atlassian.com/forge/<app-id>
    ```
 3. Connect the server from your agent's MCP settings and approve the OAuth consent for your site.
-4. `AGENTS.md` in this repo tells agents to call `check_change` with their plan before editing, and to stop and report a `review` receipt.
+4. `AGENTS.md` in this repo tells agents to call `check_change` with their plan before editing, and to stop and report a CONTRADICTS receipt (for ALREADY_DECIDED it confirms compliance and continues).
    Copy its "Decision checks" section into your own repo.
 
 Tools: `check_change(text)` returns the receipt (class, decision id, title, link, owner, date, rule, matched terms, evidence, what to verify, advisory note).
@@ -158,6 +170,33 @@ Context: <2-3 sentences>
 
 This project's own design decisions are written in this template in `docs/decisions/`, so Decision Guard checks its own development.
 
+## Engineering trade-offs
+
+**Rules over an LLM classifier (DEC-101).** Every alert can say which rule fired and runs in CI, but we gave up paraphrase recall: 3 of 13 holdout conflicts were missed, all paraphrases with no shared identifying words. Embeddings are the planned retrieval upgrade; the rules stay.
+
+**Precision first (DEC-102), and advisory alerts.** Uncertain matches show quietly as RELATED, so recall is lower and a borderline conflict can pass. The alert is also advisory: an agent or person can ignore a receipt, because Decision Guard validates and does not enforce.
+
+**Per-viewer evidence (DEC-103).** The index is built with the app's identity, so each view fetches the decision page as that user before showing anything. That costs an extra Confluence call per view and means a user who can't open a page sees only "a restricted decision may apply", whatever the index knows.
+
+**A frozen holdout (DEC-104).** The first untouched holdout run is the headline, and tuning happened on the dev set only. We gave up using every ticket for tuning, the holdout is now partly spent, and its author is also the rules' author.
+
+**Read-only scopes.** The app never writes to Jira or Confluence. We gave up comments and labels on tickets, and instant removal: deleted-page events need write scopes, so a deleted decision stops alerting at the next hourly reconcile.
+
+**KVS instead of an external database.** Nothing leaves Atlassian's infrastructure, there is no service to secure, and uninstalling removes the storage. We gave up query power: the whole index is read on every check, which is the limit in [Scale](#scale).
+
+## Security model
+
+- **asUser and asApp.** `asApp` is used to index (read decision pages, labels and the label search) and for the issue-status lozenge, which has no user. `asUser` is used for everything a person sees: reading the issue in the panel, the per-view check that the user can open a decision page (also for both agent tools), the index page's row filter, and the site-admin check.
+- **Read-only scopes** only (listed under Permissions and privacy).
+- **Untrusted text.** Decision text is sanitised before it is shown in a receipt (control characters removed, length capped, flagged if it reads like an instruction). Ticket text is only tokenised; it is never echoed except as alphanumeric matched terms. Tool input is capped at 4000 characters.
+- **What is stored:** a hash of the ticket text and the matched terms (a few of its words), never the ticket text itself, and the parsed decision fields. Details, retention and the Owner field are in [PRIVACY.md](PRIVACY.md).
+- **Index page:** rows are limited to decision pages the viewer can open, counts are numbers only, and only Jira site admins can Re-index.
+
+## Scale
+
+On 10,000 synthetic decisions the matcher is not the limit: building the engine takes 430 ms, a `check_change` is 3.03 ms at p95, and heap is 42 MB. The limit is loading the index from KVS: 200 round trips, about 40 s (estimated from the app's own log timings), against a 25 s UI limit. That is reached at about 6,303 decisions, and the hourly reconcile stalls at about 1,512.
+Memory (256 MB configured) is reached at about 42,151. Everything is synthetic and linearly extrapolated; see [eval/BENCHMARK.md](eval/BENCHMARK.md) for the table, the sources for each limit, and the fixes (none built).
+
 ## Decision Guard checked its own change
 
 The coding agent runs `check_change` on its plan before editing, as `AGENTS.md` requires. Two real cases:
@@ -190,6 +229,15 @@ like "stays".
   words looks like moving away from it. This is the same family as the lexical limits under [Limits](#limits) (paraphrases and polarity), and no engine rule was changed for it.
   The receipt stayed advisory: a human read it and decided.
 
+### 3. A reminder: complied, continued (DEC-104)
+
+Planning the scale benchmark, the check returned ALREADY_DECIDED against [DEC-104: Evaluation protocol](docs/decisions/DG-4.md)
+(rule `redecide`, matched "eval", "evaluation", "matcher"). The plan did not re-open the protocol; it reuses it. The README
+quotes holdout run 1 unedited, the claims test checks every README figure against `eval/HOLDOUT_LOG.md`, and no holdout ticket was
+used to tune anything. Under the rule as it stood the agent stopped and the owner confirmed the plan complied. `AGENTS.md` now says
+what that exchange showed: ALREADY_DECIDED means confirm compliance in one line and continue, and only CONTRADICTS (or a restricted
+decision) stops the work for a human.
+
 ## Limits
 
 - Small evaluation: 61 tickets, and the holdout is partly spent (one error was fixed after it was seen). A blind set from a different AI is the real next test.
@@ -201,3 +249,5 @@ like "stays".
 - Lexical matching misses paraphrases.
 - Polarity (moving toward or away from an option) is read from cue words, not meaning, so a plan that restates a chosen option next to such words can raise a false `reverses-chosen` alert (see the second case above).
 - The MCP check is advisory: an agent can ignore the receipt.
+- Scale: the index is read from KVS on every check (200 round trips at 10,000 decisions), which breaks the 25 s UI limit at about 6,303 decisions; fixes are named in `eval/BENCHMARK.md` and not built. The KVS query page size is our own 50; the platform maximum is not documented on the limits page.
+- The benchmark is synthetic and its KVS timings are estimated from the app's own logs on a 15-record install, so they are a lower bound.

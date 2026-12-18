@@ -38,3 +38,64 @@ test('README ticket counts match the eval sets', () => {
   const hold = JSON.parse(read('eval/holdout.json')).tickets.length;
   assert.ok(readme.includes(`${dev + hold} labelled tickets (${dev} dev, ${hold} holdout)`), 'README ticket counts are out of date');
 });
+
+// ---- evaluation figures: README fractions must equal what holdout run 1 and the holdout file say ----
+test('README confusion table (TP/FP/FN/TN, precision, recall, FPR) is derived from run 1 and eval/holdout.json', () => {
+  const row = readme.match(/\|\s*TP\s*\|[^\n]*\n\|[-| ]+\n\|\s*(\d+)\s*\|\s*(\d+)\s*\|\s*(\d+)\s*\|\s*(\d+)\s*\|\s*(\d+\/\d+)\s*\|\s*(\d+\/\d+)\s*\|\s*(\d+\/\d+)\s*\|/);
+  assert.ok(row, 'README TP/FP/FN/TN table not found');
+  const [, tp, fp, fn, tn, precision, recall, fpr] = row;
+
+  const tickets = JSON.parse(read('eval/holdout.json')).tickets;
+  const conflicts = tickets.filter((t) => t.expected !== 'NONE').length;
+  const none = tickets.length - conflicts;
+  const raised = Number(metric(run1, 'alerts raised'));
+  const correct = Number(metric(run1, 'alert precision').match(/\((\d+) of (\d+)\)/)[1]);
+  assert.equal(Number(metric(run1, 'alert precision').match(/\((\d+) of (\d+)\)/)[2]), raised, 'run 1 precision denominator is the alerts raised');
+
+  assert.equal(Number(tp), correct);
+  assert.equal(Number(fp), raised - correct);
+  assert.equal(Number(fn), conflicts - correct);
+  assert.equal(Number(tn), none - (raised - correct));
+  assert.equal(precision, `${tp}/${raised}`);
+  assert.equal(recall, `${tp}/${conflicts}`);
+  assert.equal(fpr, `${fp}/${none}`);
+  // The same figures as the log states them.
+  assert.equal(metric(run1, 'alert recall'), `0.77 (${tp} of ${conflicts})`);
+  assert.equal(metric(run1, 'false-positive rate on no-conflict tickets'), `0.14 (${fp} of ${none})`);
+  assert.ok(readme.includes(`${conflicts} of the ${tickets.length} holdout tickets are real conflicts, ${none} are not`));
+  assert.ok(readme.includes(`${fn} of ${conflicts} holdout conflicts were missed`));
+});
+
+// ---- benchmark figures: README quotes only what eval/benchmark.json says, and BENCHMARK.md is that json rendered ----
+test('README benchmark figures match eval/benchmark.json, and BENCHMARK.md is exactly its rendering', async () => {
+  const { headline, render, LIMITS } = await import('../eval/bench.js');
+  const data = JSON.parse(read('eval/benchmark.json'));
+  assert.equal(read('eval/BENCHMARK.md'), render(data), 'BENCHMARK.md was edited by hand or is stale: run npm run bench');
+  const h = headline(data);
+  for (const claim of [
+    `On ${h.decisions} synthetic decisions`,
+    `building the engine takes ${h.buildMs}`,
+    `a \`check_change\` is ${h.checkP95} at p95`,
+    `heap is ${h.heapMB}`,
+    `${h.roundTrips} round trips, about ${h.coldLoadP50}`,
+    `reached at about ${h.breakColdLoadUi} decisions`,
+    `stalls at about ${h.breakReconcile}`,
+    `Memory (256 MB configured) is reached at about ${h.breakMemory}`,
+    `(${h.roundTrips} round trips at ${h.decisions} decisions), which breaks the 25 s UI limit at about ${h.breakColdLoadUi} decisions`,
+  ]) assert.ok(readme.includes(claim), `README does not say: "${claim}"`);
+  assert.ok(readme.includes(`against a ${LIMITS.uiSeconds} s UI limit`));
+  assert.match(read('eval/BENCHMARK.md'), /\*\*The decisions in this benchmark are synthetic\.\*\*/);
+});
+
+// ---- configuration the README states in words ----
+test('README statements about configuration match the code', async () => {
+  const manifest = read('forge-app/manifest.yml');
+  assert.match(manifest, /memoryMB:\s*256\b/);                       // "256 MB configured"
+  assert.match(manifest, /interval:\s*hour\b/);                      // "hourly reconcile"
+  assert.match(read('forge-app/src/mcp.js'), /MAX_CHARS = 4000\b/);  // "capped at 4000 characters"
+  const { RETRIEVAL } = await import('../src/matcher/config.js');
+  assert.equal(RETRIEVAL.topK, 3);                                   // "retrieves the top 3 candidate decisions"
+  assert.match(readme, /retrieves the top 3 candidate decisions/);
+  assert.match(readme, /capped at 4000 characters|Tool input is capped at 4000 characters/);
+  assert.match(readme, /Memory \(256 MB configured\)/);
+});
