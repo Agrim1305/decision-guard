@@ -56,6 +56,6 @@ Misses:
 
 | p50 | p95 |
 |---|---|
-| 0.017 ms | 0.029 ms |
+| 0.018 ms | 0.029 ms |
 
 This excludes Forge, network and Confluence calls.
