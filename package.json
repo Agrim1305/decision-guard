@@ -11,7 +11,7 @@
     "eval:blind": "node eval/run.js --blind",
     "gen:sample": "node scripts/gen-sample.js",
     "bench": "node --expose-gc eval/bench.js",
-    "build:ui": "npx --yes esbuild@0.25 forge-app/src/frontend/index-custom/app.js --bundle --minify --format=iife --target=es2020 --outfile=forge-app/static/index/app.js && cp forge-app/src/frontend/index-custom/index.html forge-app/src/frontend/index-custom/style.css forge-app/static/index/"
+    "build:ui": "npx --yes esbuild@0.25 forge-app/src/frontend/index-custom/app.jsx --bundle --minify --format=iife --target=es2020 --loader:.js=jsx --loader:.jsx=jsx --define:process.env.NODE_ENV=\\\"production\\\" --outfile=forge-app/static/index/app.js && cp forge-app/src/frontend/index-custom/index.html forge-app/src/frontend/index-custom/style.css forge-app/static/index/"
   },
   "engines": {
     "node": ">=22"

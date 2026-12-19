@@ -1,11 +1,16 @@
 // Decision health page (Forge Custom UI, no framework), laid out as in docs/index-reference.html.
 // Data comes from the existing indexStatus and reindex resolvers and is already filtered to what this viewer
 // can open. No inline styles or scripts (content security policy): colours and states are classes.
-import { invoke, view } from '@forge/bridge';
+import React from 'react';
+import { createRoot } from 'react-dom/client';
+import Button from '@atlaskit/button/new';
+import Heading from '@atlaskit/heading';
+import Avatar from '@atlaskit/avatar';
+import { invoke, view, router, requestJira } from '@forge/bridge';
 import { readableTime } from '../../../../src/check/freshness.js';
 
 const root = document.getElementById('root');
-const state = { s: null, busy: false, note: null, draft: null, copied: '', pick: null, filter: 'all', q: '' };
+const state = { types: {}, s: null, busy: false, note: null, draft: null, copied: '', pick: null, filter: 'all', q: '' };
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const rel = (iso) => readableTime(iso).split(' (')[0];
@@ -23,6 +28,24 @@ const flowIcon = {
   arrow: '<svg viewBox="0 0 24 12"><path d="M0 6h20M15 1l5 5-5 5" fill="none" stroke="var(--faint)" stroke-width="1.5"/></svg>',
 };
 
+// Atlassian Design System components are mounted into marked placeholders after each render.
+// <span data-ads="button" data-appearance="primary" data-act="x">Label</span>; clicks bubble to the delegated handler.
+let islands = [];
+const unmountIslands = () => { islands.forEach((r) => r.unmount()); islands = []; };
+const mountIslands = () => {
+  root.querySelectorAll('[data-ads]').forEach((el) => {
+    const r = createRoot(el);
+    const label = el.dataset.label;
+    if (el.dataset.ads === 'button') r.render(<Button appearance={el.dataset.appearance || 'default'} spacing="compact" isDisabled={el.dataset.disabled === 'true'}>{label}</Button>);
+    else if (el.dataset.ads === 'heading') r.render(<Heading size="small" as="h2" id={el.dataset.hid}>{label}</Heading>);
+    else if (el.dataset.ads === 'avatar') r.render(<span className="owner"><Avatar size="xsmall" name={label} /><span>{label}</span></span>);
+    islands.push(r);
+  });
+};
+const btn = (act, label, extra = '') => `<span data-ads="button" data-act="${act}" data-label="${esc(label)}" ${extra}></span>`;
+const h2 = (id, label) => `<span data-ads="heading" data-hid="${id}" data-label="${esc(label)}"></span>`;
+const owner = (name) => (name ? `<span data-ads="avatar" data-label="${esc(name)}"></span>` : '');
+
 const counts = (s) => Object.fromEntries(s.health.donut.map((d) => [BY_LABEL[d.label], d.value]));
 const total = (c) => KEYS.reduce((a, k) => a + c[k], 0);
 
@@ -33,9 +56,10 @@ const header = (s) => {
   const broken = s.malformed + s.failed;
   return `<header class="head"><p class="sub">Team decisions from Confluence, checked against new Jira work, coding agents and Rovo.</p>
     <div class="actions"><span class="sync" title="${esc(detail)}"><i class="${kind}"></i>${esc(t)}</span>${broken ? `<span class="tag pill-bad">${broken} page${broken === 1 ? '' : 's'} need fixing</span>` : ''}
-    <button data-act="refresh">Refresh</button><button data-act="reindex" ${state.busy || !s.isAdmin ? 'disabled' : ''} title="${s.isAdmin ? 'Read every decision page again.' : 'Only Jira site admins can re-index.'}">${state.busy ? 'Re-indexing...' : 'Re-index'}</button></div></header>`;
+    ${btn('refresh', 'Refresh')}<span title="${s.isAdmin ? 'Read every decision page again.' : 'Only Jira site admins can re-index.'}">${btn('reindex', state.busy ? 'Re-indexing...' : 'Re-index', `data-disabled="${state.busy || !s.isAdmin}"`)}</span></div></header>`;
 };
 
+const ownerName = (n) => `<span data-ads="avatar" data-label="${esc(n.replace(/\.$/, ''))}"></span>`;
 const ownerOf = (s, p) => s.rows.find((r) => r.url && r.url === p.url)?.owner || null;
 const attention = (s) => {
   const items = s.pressure.map((p) => {
@@ -44,12 +68,12 @@ const attention = (s) => {
     const second = out ? ` ${out} reviewer${out === 1 ? '' : 's'} said it looks out of date.` : ' Not reviewed yet.';
     const owner = ownerOf(s, p);
     const revisit = p.signal === 'Revisit';
-    const tks = (p.marks || []).map((m) => { const k = m.verdict || 'notReviewed'; return `<span class="tk ${state.pick === k ? 'on' : ''}" data-v="${k}" title="${esc(`${m.key}, ${m.daysAgo === 0 ? 'today' : `${m.daysAgo} day${m.daysAgo === 1 ? '' : 's'} ago`}`)}"><i class="dot c-${k}"></i>${esc(m.key)} · ${LABEL[k]}</span>`; }).join('');
+    const tks = (p.marks || []).map((m) => { const k = m.verdict || 'notReviewed'; const t = state.types[m.key]; return `<a class="tk ${state.pick === k ? 'on' : ''}" href="/browse/${esc(m.key)}" data-issue="${esc(m.key)}" data-v-chip="${k}" title="${esc(`${m.key}${t?.name ? ` (${t.name})` : ''}, ${m.daysAgo === 0 ? 'today' : `${m.daysAgo} day${m.daysAgo === 1 ? '' : 's'} ago`}. Click to open.`)}">${t?.iconUrl ? `<img class="ti" src="${esc(t.iconUrl)}" alt="${esc(t.name || 'Issue')}" width="16" height="16">` : ''}${esc(m.key)} · ${LABEL[k]}</a>`; }).join('');
     const name = `${esc(p.id)} ${esc(p.title)}`;
-    return `<div class="item ${revisit ? 'revisit' : ''}"><div class="item-body"><strong>${p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener">${name}</a>` : name}</strong><p>${first}${second}${owner ? ` Owner: ${esc(owner.replace(/\.$/, ''))}.` : ''}</p>${tks ? `<div class="tickets">${tks}</div>` : ''}</div>
-      <div class="item-end"><span class="status"><i class="dot ${revisit ? 'red' : 'grey'}"></i>${revisit ? 'Likely out of date' : 'Waiting for review'}</span>${revisit && p.draft ? `<button data-draft="${esc(p.id)}">Draft replacement</button>` : ''}</div></div>`;
+    return `<div class="item ${revisit ? 'revisit' : ''}"><div class="item-body"><strong>${p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener">${name}</a>` : name}</strong><p>${first}${second}</p>${owner ? `<p class="own">Owner ${ownerName(owner)}</p>` : ''}${tks ? `<div class="tickets">${tks}</div>` : ''}</div>
+      <div class="item-end"><span class="status"><i class="dot ${revisit ? 'red' : 'grey'}"></i>${revisit ? 'Likely out of date' : 'Waiting for review'}</span>${revisit && p.draft ? `<span data-ads="button" data-appearance="primary" data-draft="${esc(p.id)}" data-label="Draft replacement"></span>` : ''}</div></div>`;
   }).join('');
-  return `<section class="card" aria-labelledby="attTitle"><div class="card-head"><h2 id="attTitle">Needs attention</h2><span class="small">Last 30 days</span></div><div class="${state.pick ? 'dim' : ''}">${items}</div>${items ? '' : '<p class="empty">No decision was challenged in the last 30 days. When a Jira ticket conflicts with one, it appears here.</p>'}</section>`;
+  return `<section class="card" aria-labelledby="attTitle"><div class="card-head">${h2('attTitle', 'Needs attention')}<span class="small">Last 30 days</span></div><div class="${state.pick ? 'dim' : ''}">${items}</div>${items ? '' : '<p class="empty">No decision was challenged in the last 30 days. When a Jira ticket conflicts with one, it appears here.</p>'}</section>`;
 };
 
 const stats = (s) => {
@@ -68,7 +92,7 @@ const guide = (s) => {
   const c = s.checklist, next = c.steps.find((x) => !x.done), pct = (100 * c.done) / c.total;
   const li = (k, t) => `<li>${flowIcon[k]}<strong>${t[0]}</strong><p>${t[1]}</p></li>`;
   const arrow = `<li class="arrow" aria-hidden="true">${flowIcon.arrow}</li>`;
-  return `<section class="card" aria-labelledby="gTitle"><div class="card-head"><h2 id="gTitle">How Decision Guard works</h2><span class="small">Setup ${c.done} of ${c.total} done</span></div>
+  return `<section class="card" aria-labelledby="gTitle"><div class="card-head">${h2('gTitle', 'How Decision Guard works')}<span class="small">Setup ${c.done} of ${c.total} done</span></div>
     <ol class="flow">${li('record', ['Record a decision', 'A Confluence page with the label "decision".'])}${arrow}${li('check', ['Work is checked', 'Jira tickets, coding agents and Rovo are compared with it.'])}${arrow}${li('flag', ['Conflicts are flagged', 'A warning appears on the ticket. Someone reviews it.'])}${arrow}${li('renew', ['Decisions stay current', 'Often challenged? Draft a replacement here.'])}</ol>
     <div class="guide-foot"><span>${next ? `<span class="sub">Next:</span> ${esc(STEP_TEXT[next.id] || next.title)}` : 'Setup complete.'}</span><span class="prog" aria-hidden="true"><svg viewBox="0 0 100 6" preserveAspectRatio="none"><rect class="on" width="${pct}" height="6"/></svg></span></div>
     ${next?.howTemplate ? `<details><summary>What a decision page looks like</summary><pre>${esc(TEMPLATE)}</pre></details>` : ''}</section>`;
@@ -89,7 +113,7 @@ const reviewers = (s) => {
   const say = !n ? 'No alerts in the last 30 days, so there is nothing to review yet. When a ticket is flagged, reviewers choose a verdict on it.'
     : k ? `${c[k]} of ${n} alerts: ${LABEL[k].toLowerCase()}.`
       : c.outdated ? `${c.outdated} of ${n} alerts were judged out of date. Those decisions may need updating.` : 'No alert has been judged out of date.';
-  return `<section class="card" id="rev" aria-labelledby="vTitle"><div class="card-head"><h2 id="vTitle">What reviewers said</h2><span class="small">Last 30 days</span></div>
+  return `<section class="card" id="rev" aria-labelledby="vTitle"><div class="card-head">${h2('vTitle', 'What reviewers said')}<span class="small">Last 30 days</span></div>
     <div class="donut-wrap"><div class="donut"><svg viewBox="0 0 42 42" aria-hidden="true"><circle class="dn-track" cx="21" cy="21" r="15.9"/>${arcs}</svg><div class="center"><b>${esc(centre[0])}</b><span>${esc(centre[1])}</span></div></div>
     <ul class="vlist">${KEYS.map((x) => `<li><button aria-pressed="${state.pick === x}" data-v="${x}"><span><i class="dot c-${x}"></i>${LABEL[x]}</span><b>${c[x]}</b></button></li>`).join('')}</ul></div>
     <p class="say">${esc(say)}</p></section>`;
@@ -104,9 +128,9 @@ const table = (s) => {
   const q = state.q.trim().toLowerCase();
   const list = s.rows.filter((r) => (state.filter === 'all' || (state.filter === 'pressure' && r.conflicts > 0) || (state.filter === 'inactive' && r.statusLabel !== 'Active'))
     && (!q || `${r.title} ${r.owner || ''}`.toLowerCase().includes(q)));
-  const rows = list.map((r) => `<tr><td>${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.title)}</a>` : esc(r.title)}</td><td>${tag(r)}</td><td class="col-owner">${esc(r.owner || '')}</td><td class="num ${r.conflicts ? '' : 'zero'}">${r.conflicts ?? ''}</td><td class="col-changed sub" title="${esc(readableTime(r.indexedAt))}">${esc(rel(r.indexedAt))}</td></tr>`).join('');
+  const rows = list.map((r) => `<tr><td>${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.title)}</a>` : esc(r.title)}</td><td>${tag(r)}</td><td class="col-owner">${r.owner ? ownerName(r.owner) : ''}</td><td class="num ${r.conflicts ? '' : 'zero'}">${r.conflicts ?? ''}</td><td class="col-changed sub" title="${esc(readableTime(r.indexedAt))}">${esc(rel(r.indexedAt))}</td></tr>`).join('');
   const chip = (f, t) => `<button aria-pressed="${state.filter === f}" data-f="${f}">${t}</button>`;
-  return `<section class="card" aria-labelledby="allTitle"><div class="card-head"><h2 id="allTitle">All decisions</h2></div>
+  return `<section class="card" aria-labelledby="allTitle"><div class="card-head">${h2('allTitle', 'All decisions')}</div>
     <div class="tools"><div class="chips">${chip('all', 'All')}${chip('pressure', 'Under pressure')}${chip('inactive', 'Superseded or under review')}</div>
     <input type="search" id="q" value="${esc(state.q)}" placeholder="Search decisions or owners" aria-label="Search decisions or owners"></div>
     <table><colgroup><col class="col-decision"><col class="col-status"><col class="col-owner"><col class="col-num"><col class="col-changed"></colgroup>
@@ -117,9 +141,9 @@ const table = (s) => {
 
 const drawer = (s) => {
   const p = state.draft && s.pressure.find((x) => x.id === state.draft);
-  return `<div class="scrim" data-act="close"></div><aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="dTitle" aria-hidden="${p ? 'false' : 'true'}"><div class="card-head flush"><h2 id="dTitle">Draft a replacement decision</h2><button data-act="close">Close</button></div>
+  return `<div class="scrim" data-act="close"></div><aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="dTitle" aria-hidden="${p ? 'false' : 'true'}"><div class="card-head flush">${h2('dTitle', 'Draft a replacement decision')}${btn('close', 'Close')}</div>
     <p class="sub">Paste into a new Confluence page, fill in the placeholders, and add the label "decision". Nothing has been written.</p><pre id="draft" tabindex="0">${esc(p?.draft || '')}</pre>
-    <div class="drawer-foot"><button class="primary" data-act="copy">Copy draft</button><span class="small" id="copied" aria-live="polite">${esc(state.copied)}</span></div></aside>`;
+    <div class="drawer-foot"><span data-ads="button" data-appearance="primary" data-act="copy" data-label="Copy draft"></span><span class="small" id="copied" aria-live="polite">${esc(state.copied)}</span></div></aside>`;
 };
 
 function render() {
@@ -127,16 +151,31 @@ function render() {
   document.body.classList.toggle('open', !!(s && state.draft));
   if (!s) { root.textContent = 'Loading...'; return; }
   const focus = document.activeElement?.id === 'q';
+  unmountIslands();
   root.innerHTML = `${header(s)}${state.note ? `<p class="small note">${esc(state.note)}</p>` : ''}${s.sample ? `<p class="sample"><strong>Sample decisions.</strong> ${esc(s.banner)}</p>` : ''}
     ${s.unchecked ? '<p class="empty">Could not check your Confluence permissions, so no decisions are listed. Try Refresh.</p>'
     : `<div class="main">${attention(s)}${stats(s)}${guide(s)}${reviewers(s)}</div>${table(s)}`}
     <p class="small foot">Read-only. You only see decisions you can open in Confluence.</p>${drawer(s)}`;
+  mountIslands();
   if (focus) { const q = document.getElementById('q'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
 }
 
-const load = async () => { state.s = await invoke('indexStatus'); render(); };
+// Issue type icons come from Jira as the signed-in user (requestJira), one search for every ticket shown.
+async function loadTypes() {
+  const keys = [...new Set((state.s?.pressure || []).flatMap((p) => (p.marks || []).map((m) => m.key)))].filter((k) => /^[A-Z][A-Z0-9_]*-\d+$/.test(k) && !state.types[k]);
+  if (!keys.length) return;
+  try {
+    const res = await requestJira(`/rest/api/3/search/jql?jql=${encodeURIComponent(`key in (${keys.join(',')})`)}&fields=issuetype&maxResults=100`);
+    if (!res.ok) return;
+    for (const i of (await res.json()).issues || []) state.types[i.key] = { iconUrl: i.fields?.issuetype?.iconUrl, name: i.fields?.issuetype?.name };
+    render();
+  } catch { /* no icons is fine */ }
+}
+const load = async () => { state.s = await invoke('indexStatus'); render(); loadTypes(); };
 
 root.addEventListener('click', async (e) => {
+  const iss = e.target.closest('[data-issue]');
+  if (iss) { e.preventDefault(); router.open(`/browse/${iss.dataset.issue}`); return; }
   const d = e.target.closest('[data-draft]');
   if (d) { state.draft = d.dataset.draft; state.copied = ''; render(); return; }
   const v = e.target.closest('[data-v]');
