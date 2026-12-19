@@ -179,11 +179,25 @@ test('validate_decision: missing rejected options, owner and date are each named
   assert.ok(bad.problems.every((p) => !/^Title must|^Component is|^Chosen is/.test(p)), 'raw parser messages are rewritten');
 });
 
+test('validate_decision: returns the next free number (highest + 1) and flags an id already in use', () => {
+  const ids = ['DEC-1', 'DEC-3', 'DEC-12'];
+  const ok = validateDecisionText(GOOD.replace('DEC-12:', 'DEC-13:'), ids);
+  assert.equal(ok.ok, true);
+  assert.equal(ok.nextNumber, 'DEC-13');
+  const dup = validateDecisionText(GOOD.replace('DEC-12:', 'DEC-1:'), ids);
+  assert.equal(dup.ok, false);
+  assert.deepEqual(dup.problems, ['DEC-1 is already in use. Use DEC-13 instead.']);
+  assert.equal(dup.nextNumber, 'DEC-13');
+  assert.equal(validateDecisionText(GOOD, []).nextNumber, 'DEC-1', 'empty index starts at DEC-1');
+});
+
 test('the agent prompt: summary first, validate_decision flow, never claims to publish, new starter', async () => {
   const { readFileSync } = await import('node:fs');
   const m = readFileSync(new URL('../forge-app/manifest.yml', import.meta.url), 'utf8');
   assert.match(m, /open your answer with that sentence unchanged/);
-  assert.match(m, /call validate_decision, fix every issue it lists/);
+  assert.match(m, /call validate_decision, and number the draft/);
+  assert.match(m, /nextNumber it returns, never a number you chose/);
+  assert.match(m, /inside a code block.*blank line before Context.*Checked by Decision Guard: ready to publish/);
   assert.match(m, /Never say it was published, because you cannot publish/);
   assert.match(m, /Never invent options, reasons, owners or dates/);
   assert.match(m, /- Turn this meeting note into a decision/);

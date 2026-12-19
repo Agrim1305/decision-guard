@@ -2,6 +2,7 @@
 // permission check and the audit all live in lib/check.js, shared with the Jira panel.
 import { checkChangeText, searchDecisionText } from './lib/check.js';
 import { validateDecisionText } from '../../src/check/validate.js';
+import { listRecords } from './lib/index-store.js';
 
 const MAX_CHARS = 4000;
 const asText = (v) => String(v ?? '').trim().slice(0, MAX_CHARS);
@@ -22,4 +23,4 @@ export const checkChange = run('check_change', 'text', checkChangeText);
 export const searchDecisions = run('search_decisions', 'query', searchDecisionText);
 
 // Read-only: runs the existing parser on a drafted decision. Writes nothing, publishes nothing.
-export const validateDecision = run('validate_decision', 'text', async (text) => validateDecisionText(text));
+export const validateDecision = run('validate_decision', 'text', async (text) => validateDecisionText(text, (await listRecords()).map((r) => r.decision?.id).filter(Boolean)));
