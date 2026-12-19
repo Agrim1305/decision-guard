@@ -1,6 +1,7 @@
 // Rovo actions exposed as MCP tools (and to the Rovo agent). Thin wrappers: the engine, the
 // permission check and the audit all live in lib/check.js, shared with the Jira panel.
 import { checkChangeText, searchDecisionText } from './lib/check.js';
+import { validateDecisionText } from '../../src/check/validate.js';
 
 const MAX_CHARS = 4000;
 const asText = (v) => String(v ?? '').trim().slice(0, MAX_CHARS);
@@ -19,3 +20,6 @@ const run = (name, input, fn) => async (payload) => {
 
 export const checkChange = run('check_change', 'text', checkChangeText);
 export const searchDecisions = run('search_decisions', 'query', searchDecisionText);
+
+// Read-only: runs the existing parser on a drafted decision. Writes nothing, publishes nothing.
+export const validateDecision = run('validate_decision', 'text', async (text) => validateDecisionText(text));
