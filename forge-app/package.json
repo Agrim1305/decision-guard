@@ -1,15 +1,11 @@
 {
   "dependencies": {
-    "@atlaskit/button": "^25.8.6",
-    "@atlaskit/checkbox": "^19.3.5",
-    "@atlaskit/heading": "^8.0.1",
     "@forge/api": "^8.6.1",
     "@forge/bridge": "^7.0.0",
     "@forge/events": "^3.0.13",
     "@forge/kvs": "^2.1.5",
     "@forge/react": "^12.0.0",
     "@forge/resolver": "^2.0.0",
-    "react": "^18.2.0",
-    "react-dom": "^18.3.1"
+    "react": "^18.2.0"
   }
 }

@@ -1,123 +1,162 @@
 // Index page body, shared by the Jira Apps-menu page (jira:globalPage) and the global:ui page.
-// UI Kit layout primitives only, with xcss space tokens. Everything per decision is already filtered to what
-// this viewer can open. Colour is never the only signal: every bar segment and lozenge also has text.
+// UI Kit components only. Everything per decision is already filtered to what this viewer can open;
+// ticket chips are drawn only for tickets one batched Jira search, run as the viewer, returned.
 import React, { useState, useEffect } from 'react';
-import { Text, Heading, Button, Stack, Inline, Box, Lozenge, DynamicTable, DonutChart, ProgressBar, SectionMessage, Strong, Link, CodeBlock, Tooltip, xcss } from '@forge/react';
-import { invoke } from '@forge/bridge';
+import { Text, Heading, Button, ButtonGroup, Stack, Inline, Box, Link, Image, Textfield, DynamicTable, CodeBlock, DonutChart, SectionMessage, xcss } from '@forge/react';
+import { invoke, requestJira } from '@forge/bridge';
 import { readableTime } from '../../../../src/check/freshness.js';
+import { visibleMarks } from '../../../../src/check/overview.js';
 
-const INSTALL_URL = 'https://developer.atlassian.com/console/install/c0ccb3de-0244-442d-9f42-59ae6452bc3f?signature=AYABeK6nwBBYiCp5Vr0fz4%2F0ZM8AAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBmQZeqYOkuO%2FtKc8DFc8%2BVAAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDIKZOxZh8OVHsF0x7QIBEIA7lDGnWkwN6fjkpcQWKR3fkLaScEkacUXFUCGYVD3vKdSv3yyAzMUZmDdyVHSH%2FTTGbfKWYxY5QGLvZScAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgHN4mTsr2XE65xSf5l0CNCVAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMh2ShN1rT2piTInA2AgEQgDuDE4C4j%2FA8XtLrNiIeAtXQLgr33r36LylYozsq1lY%2BwzsPZKJGNgf5fxJeERirDquAozivaCqXwDhEJQAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAStEQ%2F815onCW%2BKmiMBChCAAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAwUFg9b5fgrqtvuLUACARCAO1fDoI8LIwSMr4SnkTDOQjM%2FQj0a4i%2BTUXSAMvqqAlXAig7PWJw%2B5cRjyknc8lBbJ0KCCQ3%2BgjXNl88VAgAAAAAMAAAQAAAAAAAAAAAAAAAAAKSP8FzfeY4BOg2wWTD2U17%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADJiG0rV9ADQaTkjwdg5EYX1GOELDZNZcdIhRks4H%2BuF3XV1eA6%2Bvdxn5R8RjXpmWcGVnW%2FXt%2F0gAo%2FbfjLoN4nnBVA%3D&product=jira&product=confluence';
+const panel = xcss({ borderColor: 'color.border', borderStyle: 'solid', borderWidth: 'border.width', borderRadius: 'border.radius.200', padding: 'space.200' });
+const left = xcss({ borderColor: 'color.border', borderStyle: 'solid', borderWidth: 'border.width', borderRadius: 'border.radius.200', padding: 'space.200', width: '64%', minWidth: 'size.1000' });
+const right = xcss({ borderColor: 'color.border', borderStyle: 'solid', borderWidth: 'border.width', borderRadius: 'border.radius.200', padding: 'space.200', width: '32%', minWidth: 'size.1000' });
+const rowBox = xcss({ borderColor: 'color.border', borderStyle: 'solid', borderWidth: 'border.width', borderRadius: 'border.radius', padding: 'space.150' });
 
-const SEG = { outdated: 'color.background.accent.red.subtle', exception: 'color.background.accent.blue.subtle', followed: 'color.background.accent.green.subtle', notReviewed: 'color.background.accent.gray.subtler' };
-const unit = (key) => xcss({ width: 'size.100', height: 'size.100', borderRadius: 'border.radius', backgroundColor: SEG[key] });
-const cardBox = xcss({ borderColor: 'color.border', borderStyle: 'solid', borderWidth: 'border.width', borderRadius: 'border.radius', padding: 'space.200' });
+const LABEL = { outdated: 'Outdated', followed: 'Still valid', exception: 'Approved exception', notReviewed: 'Not reviewed yet' };
+const BY_LABEL = { Outdated: 'outdated', 'Still valid': 'followed', 'Approved exception': 'exception', 'Not reviewed': 'notReviewed' };
+const KEYS = ['outdated', 'followed', 'exception', 'notReviewed'];
+const REQUIRED = [['installed', 'Installed'], ['decisions', 'Decisions added'], ['alert', 'First alert seen'], ['review', 'First alert reviewed']];
+const TEMPLATE = 'Title: DEC-1: <short title>\nStatus: ACTIVE\nOwner: <name>\nDate: YYYY-MM-DD\nComponent: <area>\nScope: <where it applies>\nChosen: <option>\nRejected options:\n- <option> (<reason>)\n\nContext: <why>';
+const STEPS = [
+  ['Record a decision', 'A Confluence page with the label "decision".'],
+  ['Work is checked', 'Jira tickets, coding agents and Rovo are compared with it.'],
+  ['Conflicts are flagged', 'A warning appears on the ticket. Someone reviews it.'],
+  ['Decisions stay current', 'Often challenged? Draft a replacement here.'],
+];
+const FILTERS = [['all', 'All'], ['pressure', 'Under pressure'], ['inactive', 'Superseded or under review']];
+const rel = (iso) => readableTime(iso).split(' (')[0];
 const Muted = ({ children }) => <Text color="color.text.subtle">{children}</Text>;
+const Row = ({ label, value }) => <Inline spread="space-between"><Muted>{label}</Muted><Text weight="bold">{String(value)}</Text></Inline>;
 
-const Tip = ({ tip, children }) => <Tooltip content={tip}>{children}</Tooltip>;
-
-// Compact review-outcome bar: one square per alert (scaled down past 20), coloured by what reviewers said, with the
-// text line under it. Squares have an explicit size, so they always render and wrap instead of widening the table.
-const Outcomes = ({ p }) => {
-  const r = p.reviews;
-  const total = r.outdated + r.exception + r.followed + r.notReviewed;
-  const scale = total > 20 ? 20 / total : 1;
-  const units = ['outdated', 'exception', 'followed', 'notReviewed'].flatMap((k) => Array.from({ length: r[k] ? Math.max(1, Math.round(r[k] * scale)) : 0 }, (_, i) => ({ k, key: `${k}${i}` })));
+const Chip = ({ m, type }) => {
+  const k = m.verdict || 'notReviewed';
   return (
-    <Stack space="space.050">
-      {units.length > 0 && <Inline space="space.025" shouldWrap>{units.map((u) => <Box key={u.key} xcss={unit(u.k)} />)}</Inline>}
-      <Text>{p.outcomes}</Text>
-    </Stack>
+    <Inline space="space.075" alignBlock="center">
+      {type?.iconUrl && <Image src={type.iconUrl} alt={type.name || 'Issue'} height="16px" width="16px" />}
+      <Link href={`/browse/${m.key}`}>{m.key}</Link>
+      <Muted>{`· ${LABEL[k]}`}</Muted>
+    </Inline>
   );
 };
 
-// Health at a glance: what reviewers said (donut + text legend), and three rows with a value and, where it means something, a bar.
-const Health = ({ h }) => {
-  const parts = h.donut.filter((d) => d.value > 0);
+const Attention = ({ s, types, visibleKeys, openDraft, setOpenDraft }) => {
+  if (!s.pressure.length) return <Muted>No decision was challenged in the last 30 days. When a Jira ticket conflicts with one, it appears here.</Muted>;
+  const ownerOf = (p) => s.rows.find((r) => r.url && r.url === p.url)?.owner || null;
   return (
     <Stack space="space.150">
-      <Heading size="medium">Health at a glance</Heading>
-      <Inline space="space.300" shouldWrap alignBlock="center">
-        <Stack space="space.100">
-          <Text weight="bold">What reviewers said (30 days)</Text>
-          {parts.length > 0
-            ? <DonutChart data={parts} colorAccessor="label" valueAccessor="value" labelAccessor="label" height={160} hideMenu />
-            : <Muted>No alerts in the last 30 days, so there is nothing to review yet.</Muted>}
-          <Muted>{h.donut.map((d) => `${d.label} ${d.value}`).join(' · ')}</Muted>
-        </Stack>
-        <Stack space="space.150">
-          <Stack space="space.050"><Text><Strong>{h.coverage.label}</Strong> {h.coverage.value} ({h.coverage.context})</Text><ProgressBar value={h.coverage.ratio} ariaLabel="Review coverage" /></Stack>
-          <Stack space="space.050"><Text><Strong>{h.decisions.label}</Strong> {h.decisions.value} ({h.decisions.context})</Text><ProgressBar value={h.decisions.ratio} ariaLabel="Active share of decisions" /></Stack>
-          <Text><Strong>{h.conflicts.label}</Strong> {h.conflicts.value} ({h.conflicts.context})</Text>
-        </Stack>
-      </Inline>
+      {s.pressure.map((p) => {
+        const out = p.reviews.outdated;
+        const sentence = `${p.conflicts ? `Challenged ${p.conflicts} time${p.conflicts === 1 ? '' : 's'} this month.` : 'No new conflicts this month.'}${out ? ` ${out} reviewer${out === 1 ? '' : 's'} said it looks out of date.` : ' Not reviewed yet.'}`;
+        const revisit = p.signal === 'Revisit';
+        const chips = visibleMarks(p.marks || [], visibleKeys);
+        const owner = ownerOf(p);
+        return (
+          <Box key={p.id} xcss={rowBox}>
+            <Stack space="space.100">
+              <Inline spread="space-between" alignBlock="start" shouldWrap space="space.150">
+                <Stack space="space.050">
+                  {p.url ? <Link href={p.url} openNewTab><Text weight="bold">{`${p.id} ${p.title}`}</Text></Link> : <Text weight="bold">{`${p.id} ${p.title}`}</Text>}
+                  <Muted>{sentence}</Muted>
+                  {owner && <Muted>{`Owner ${owner.replace(/\.$/, '')}`}</Muted>}
+                </Stack>
+                <Stack space="space.100" alignInline="end">
+                  {revisit ? <Text color="color.text.danger" weight="bold">Likely out of date</Text> : <Muted>Waiting for review</Muted>}
+                  {revisit && p.draft && <Button appearance="primary" onClick={() => setOpenDraft(openDraft === p.id ? null : p.id)}>{openDraft === p.id ? 'Hide draft' : 'Draft replacement'}</Button>}
+                </Stack>
+              </Inline>
+              {chips.length > 0 && <Inline space="space.200" shouldWrap>{chips.map((m) => <Chip key={m.key} m={m} type={types[m.key]} />)}</Inline>}
+              {openDraft === p.id && p.draft && (
+                <Stack space="space.100">
+                  <Muted>Paste into a new Confluence page, fill in the placeholders, and add the label "decision". Nothing has been written. Select the text to copy it.</Muted>
+                  <CodeBlock text={p.draft} language="text" />
+                </Stack>
+              )}
+            </Stack>
+          </Box>
+        );
+      })}
     </Stack>
   );
 };
 
-const TEMPLATE = `Title: DEC-1: <short title>
-Status: ACTIVE
-Owner: <name>
-Date: YYYY-MM-DD
-Component: <area>
-Scope: <where it applies>
-Chosen: <option>
-Rejected options:
-- <option> (<reason>)
-
-Context: <why>`;
-
-// Getting started: every step is detected from real data by the server.
-const Checklist = ({ c }) => {
+// Empty state: the four setup steps instead of Needs attention.
+const Setup = ({ s }) => {
+  const done = (id) => !!s.checklist.steps.find((x) => x.id === id)?.done;
+  const needTemplate = s.checklist.steps.find((x) => x.id === 'decisions')?.howTemplate;
   const [how, setHow] = useState(false);
   return (
-    <SectionMessage appearance="information" title={`Getting started: ${c.progress}`}>
-      <Stack space="space.100">
-        {c.steps.map((x) => (
-          <Stack key={x.id} space="space.050">
-            <Inline space="space.100" alignBlock="center" shouldWrap>
-              <Lozenge appearance={x.done ? 'success' : 'default'}>{x.done ? 'Done' : x.optional ? 'Optional' : 'To do'}</Lozenge>
-              <Text weight="bold">{x.title}</Text>
-              {x.howTemplate && <Button spacing="compact" appearance="subtle" onClick={() => setHow(!how)}>{how ? 'Hide' : 'How?'}</Button>}
-            </Inline>
-            {!x.done && <Muted>{x.detail}</Muted>}
-            {x.howTemplate && how && <CodeBlock text={TEMPLATE} language="text" />}
+    <Stack space="space.150">
+      <Inline space="space.200" shouldWrap>
+        {STEPS.map(([t, d], i) => (
+          <Stack key={t} space="space.050">
+            <Text weight="bold">{`${i + 1}. ${t}`}</Text>
+            <Muted>{d}</Muted>
           </Stack>
         ))}
-        <Muted>Also needed for coding agents: an admin turns on the tools under Connected apps. <Link href={INSTALL_URL} openNewTab>Install link</Link></Muted>
-      </Stack>
-    </SectionMessage>
+      </Inline>
+      <Muted>You can also ask Rovo. Open Ask Rovo, choose Decision Guard, and describe a planned change.</Muted>
+      <Stack space="space.050">{REQUIRED.map(([id, t]) => <Text key={id}>{`${done(id) ? '[x]' : '[ ]'} ${t}`}</Text>)}</Stack>
+      {needTemplate && <Inline><Button appearance="subtle" onClick={() => setHow(!how)}>{how ? 'Hide the template' : 'What does a decision page look like?'}</Button></Inline>}
+      {how && <CodeBlock text={TEMPLATE} language="text" />}
+    </Stack>
   );
 };
 
-const end = (t) => <Text align="end">{t}</Text>;
-const pressureHead = { cells: [
-  { key: 'd', width: 30, content: 'Decision' },
-  { key: 'c', width: 12, content: <Tip tip="New work proposes something a decision rejected."><Text align="end">Conflicts</Text></Tip> },
-  { key: 'o', width: 34, content: <Tip tip="What reviewers chose in the last 30 days: outdated, approved exception, still valid, or not reviewed yet."><Text>Review outcomes</Text></Tip> },
-  { key: 's', width: 12, content: <Tip tip="Revisit = 2 or more reviewers say the decision is outdated. Watch = challenged but not yet judged outdated."><Text>Signal</Text></Tip> },
-  { key: 'a', width: 12, content: 'Action' },
-] };
+const Summary = ({ s, pick, setPick }) => {
+  const h = s.health;
+  const c = Object.fromEntries(h.donut.map((d) => [BY_LABEL[d.label], d.value]));
+  const n = KEYS.reduce((a, k) => a + c[k], 0);
+  const reviewed = Math.round(h.coverage.ratio * h.alerts);
+  const withAlerts = s.rows.filter((r) => r.conflicts > 0 || r.reminders > 0).length; // decisions with at least one alert in 30 days
+  const parts = h.donut.filter((d) => d.value > 0);
+  const say = !n ? 'No alerts in the last 30 days, so there is nothing to review yet. When a ticket is flagged, reviewers choose a verdict on it.'
+    : pick ? `${c[pick]} of ${n} alerts: ${LABEL[pick].toLowerCase()}.`
+      : c.outdated ? `${c.outdated} of ${n} alerts were judged out of date. Those decisions may need updating.` : 'No alert has been judged out of date.';
+  return (
+    <Stack space="space.150">
+      <Row label="Decisions tracked" value={h.decisions.value} />
+      <Row label="Under pressure" value={withAlerts} />
+      <Row label="Alerts (last 30 days)" value={h.alerts} />
+      <Row label="Alerts reviewed" value={h.alerts ? `${reviewed} of ${h.alerts}` : '0'} />
+      {parts.length > 0 && <DonutChart data={parts} colorAccessor="label" valueAccessor="value" labelAccessor="label" height={170} hideMenu />}
+      <Stack space="space.050">
+        {KEYS.map((k) => <Inline key={k} spread="space-between"><Button appearance="subtle" spacing="compact" onClick={() => setPick(pick === k ? null : k)}>{`${pick === k ? '> ' : ''}${LABEL[k]}`}</Button><Text weight="bold">{String(c[k])}</Text></Inline>)}
+      </Stack>
+      <Muted>{say}</Muted>
+    </Stack>
+  );
+};
 
-const allHead = { cells: [
-  { key: 'd', width: 34, content: 'Decision' }, { key: 's', width: 14, content: 'Status' }, { key: 'o', width: 16, content: 'Owner' },
-  { key: 'c', width: 10, content: <Tip tip="New work proposes something a decision rejected."><Text align="end">Conflicts</Text></Tip> },
-  { key: 'r', width: 10, content: <Tip tip="New work reopens something already decided."><Text align="end">Reminders</Text></Tip> },
-  { key: 'l', width: 16, content: 'Last changed' },
+const head = { cells: [
+  { key: 'd', width: 36, content: 'Decision' }, { key: 's', width: 14, content: 'Status' }, { key: 'o', width: 18, content: 'Owner' },
+  { key: 'c', width: 12, content: 'Conflicts' }, { key: 'l', width: 20, content: 'Last changed' },
 ] };
-
-const relative = (iso) => readableTime(iso).split(' (')[0];
-const when = (iso) => <Tip tip={readableTime(iso)}><Text>{relative(iso)}</Text></Tip>;
-const statusLozenge = (r) => (r.status === 'malformed' || r.status === 'failed'
-  ? <Tip tip={r.error || r.statusLabel}><Lozenge appearance="removed">{r.statusLabel}</Lozenge></Tip>
-  : <Lozenge appearance={r.statusLabel === 'Under review' ? 'moved' : 'default'}>{r.statusLabel}</Lozenge>);
 
 export const IndexBody = () => {
   const [s, setS] = useState(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState(null);
-  const [guide, setGuide] = useState(null); // null: follow sample mode; true/false: the user chose
-  const [draft, setDraft] = useState(null); // decision id whose replacement draft is open
-  const load = () => invoke('indexStatus').then(setS);
+  const [filter, setFilter] = useState('all');
+  const [q, setQ] = useState('');
+  const [pick, setPick] = useState(null);
+  const [openDraft, setOpenDraft] = useState(null);
+  const [types, setTypes] = useState({});
+  const [visibleKeys, setVisibleKeys] = useState(null);
+
+  // One batched Jira search as the signed-in user: it returns only tickets they can open, and their issue types.
+  // If the search fails, no chips (fail closed).
+  const loadTypes = async (data) => {
+    const keys = [...new Set((data.pressure || []).flatMap((p) => (p.marks || []).map((m) => m.key)))].filter((k) => /^[A-Z][A-Z0-9_]*-\d+$/.test(k));
+    if (!keys.length) { setVisibleKeys(new Set()); return; }
+    try {
+      const res = await requestJira(`/rest/api/3/search/jql?jql=${encodeURIComponent(`key in (${keys.join(',')})`)}&fields=issuetype&maxResults=100`);
+      if (!res.ok) { setVisibleKeys(null); return; }
+      const found = (await res.json()).issues || [];
+      setVisibleKeys(new Set(found.map((i) => i.key)));
+      setTypes(Object.fromEntries(found.map((i) => [i.key, { iconUrl: i.fields?.issuetype?.iconUrl, name: i.fields?.issuetype?.name }])));
+    } catch { setVisibleKeys(null); }
+  };
+  const load = () => invoke('indexStatus').then((d) => { setS(d); loadTypes(d); });
 
   useEffect(() => { load(); }, []);
   // While a rebuild is running across invocations, keep the "Indexing: N of M" line current.
@@ -134,100 +173,64 @@ export const IndexBody = () => {
     setTimeout(() => { load(); setBusy(false); }, r.queued ? 8000 : 0); // the rebuild runs in the background queue
   };
 
-  const problems = s ? s.malformed + s.failed : 0;
-  const showGuide = guide ?? (!!s?.sample || !!s?.checklist?.showAtTop);
-  const draftText = draft && (s?.pressure.find((p) => p.id === draft)?.draft || null);
-  const syncText = s ? s.freshness.replace(/^Decisions last synced /, 'Synced ') : '';
-  const syncAppearance = !s ? 'default' : s.freshness.startsWith('Indexing') ? 'moved' : /fail|error|could not/i.test(s.freshness) ? 'removed' : 'success';
-
-  const pressureRows = (s?.pressure || []).map((p) => ({
-    key: p.id,
-    cells: [
-      { content: p.url ? <Link href={p.url} openNewTab>{p.id} {p.title}</Link> : `${p.id} ${p.title}` },
-      { content: end(String(p.conflicts)) },
-      { content: <Outcomes p={p} /> },
-      { content: <Lozenge appearance={p.signal === 'Revisit' ? 'moved' : 'default'}>{p.signal}</Lozenge> },
-      { content: p.draft ? <Button spacing="compact" onClick={() => setDraft(draft === p.id ? null : p.id)}>{draft === p.id ? 'Hide' : 'Draft'}</Button> : '' },
-    ],
-  }));
-  const allRows = (s?.rows || []).map((r) => ({
+  if (!s) return <Text>Loading...</Text>;
+  const setupNeeded = s.health.decisions.value === '0' || REQUIRED.some(([id]) => !s.checklist.steps.find((x) => x.id === id)?.done);
+  const needle = q.trim().toLowerCase();
+  const list = s.rows.filter((r) => (filter === 'all' || (filter === 'pressure' && r.conflicts > 0) || (filter === 'inactive' && r.statusLabel !== 'Active'))
+    && (!needle || `${r.title} ${r.owner || ''}`.toLowerCase().includes(needle)));
+  const rows = list.map((r) => ({
     key: r.pageId,
     cells: [
       { content: r.url ? <Link href={r.url} openNewTab>{r.title}</Link> : r.title },
-      { content: statusLozenge(r) },
+      { content: r.status === 'malformed' || r.status === 'failed' ? <Text color="color.text.danger">{r.statusLabel}</Text> : <Muted>{r.statusLabel}</Muted> },
       { content: r.owner || '' },
-      { content: end(r.conflicts === null ? '' : String(r.conflicts)) },
-      { content: end(r.reminders === null ? '' : String(r.reminders)) },
-      { content: when(r.indexedAt) },
+      { content: r.conflicts === null ? '' : String(r.conflicts) },
+      { content: rel(r.indexedAt) },
     ],
   }));
+  const broken = s.malformed + s.failed;
 
   return (
     <Stack space="space.300">
-      <Inline spread="space-between" alignBlock="start" shouldWrap space="space.150">
-        <Stack space="space.050">
-          <Text>Your team's decisions, checked against new work.</Text>
-          <Muted>Decision Guard reads decisions your team recorded in Confluence and flags new Jira work that goes against them.</Muted>
-        </Stack>
+      <Inline spread="space-between" alignBlock="center" shouldWrap space="space.200">
+        <Muted>Decision Guard warns when new Jira work, coding agents or Rovo go against a decision your team recorded in Confluence.</Muted>
         <Inline space="space.100" alignBlock="center" shouldWrap>
-          {s && <Tip tip={`Last indexed ${readableTime(s.lastIndexedAt)}. ${s.rebuild?.finishedAt ? `Last full rebuild ${readableTime(s.rebuild.finishedAt)}.` : 'The first full rebuild has not finished yet.'}`}><Lozenge appearance={syncAppearance}>{syncText}</Lozenge></Tip>}
-          {problems > 0 && <Lozenge appearance="removed">{`${problems} page${problems === 1 ? '' : 's'} need fixing`}</Lozenge>}
-          <Button spacing="compact" appearance="subtle" onClick={() => setGuide(!showGuide)}>Setup guide</Button>
-          <Button spacing="compact" onClick={load}>Refresh</Button>
-          <Tip tip={s && !s.isAdmin ? 'Only Jira site admins can re-index.' : 'Read every decision page again.'}>
-            <Button spacing="compact" onClick={reindex} isDisabled={busy || !s?.isAdmin}>{busy ? 'Re-indexing...' : 'Re-index'}</Button>
-          </Tip>
+          <Muted>{s.freshness.replace(/^Decisions last synced /, 'Synced ')}</Muted>
+          {broken > 0 && <Text color="color.text.danger">{`${broken} page${broken === 1 ? '' : 's'} need fixing`}</Text>}
+          <Button onClick={load}>Refresh</Button>
+          {s.isAdmin && <Button onClick={reindex} isDisabled={busy}>{busy ? 'Re-indexing...' : 'Re-index'}</Button>}
         </Inline>
       </Inline>
-      {note && <Text>{note}</Text>}
-      {s?.sample && <SectionMessage appearance="information"><Text>{s.banner}</Text></SectionMessage>}
-      {showGuide && s && <Checklist c={s.checklist} />}
-      {!s && <Text>Loading...</Text>}
-
-      {s && !s.unchecked && (
-        <SectionMessage appearance={s.insight.tone} title={s.insight.title}>
-          {s.insight.lines.length > 0 && (
-            <Stack space="space.100">
-              {s.insight.lines.map((l) => (
-                <Inline key={l.id} space="space.100" alignBlock="center" shouldWrap>
-                  <Text>{l.text}</Text>
-                  {l.draft && <Button spacing="compact" onClick={() => setDraft(draft === l.id ? null : l.id)}>{draft === l.id ? 'Hide draft' : 'Draft replacement'}</Button>}
-                </Inline>
-              ))}
+      {note && <Muted>{note}</Muted>}
+      {s.sample && <SectionMessage appearance="information"><Text>{s.banner}</Text></SectionMessage>}
+      {s.unchecked ? <Text>Could not check your Confluence permissions, so no decisions are listed. Try Refresh.</Text> : (
+        <>
+          <Inline space="space.200" alignBlock="stretch" shouldWrap>
+            <Box xcss={left}>
+              <Stack space="space.150">
+                <Heading size="small">{setupNeeded ? 'How Decision Guard works' : 'Needs attention'}</Heading>
+                {setupNeeded ? <Setup s={s} /> : <Attention s={s} types={types} visibleKeys={visibleKeys} openDraft={openDraft} setOpenDraft={setOpenDraft} />}
+              </Stack>
+            </Box>
+            <Box xcss={right}>
+              <Stack space="space.150">
+                <Heading size="small">Summary</Heading>
+                <Summary s={s} pick={pick} setPick={setPick} />
+              </Stack>
+            </Box>
+          </Inline>
+          <Box xcss={panel}>
+            <Stack space="space.150">
+              <Heading size="small">All decisions</Heading>
+              <Inline spread="space-between" alignBlock="center" shouldWrap space="space.150">
+                <ButtonGroup>{FILTERS.map(([f, t]) => <Button key={f} appearance={filter === f ? 'primary' : 'default'} onClick={() => setFilter(f)}>{t}</Button>)}</ButtonGroup>
+                <Textfield placeholder="Search decisions or owners" aria-label="Search decisions or owners" value={q} onChange={(e) => setQ(e.target.value)} />
+              </Inline>
+              {rows.length ? <DynamicTable head={head} rows={rows} /> : <Muted>{s.rows.length ? 'No decisions match. Clear the search or pick another filter.' : 'No decision pages yet. Create a Confluence page with the label "decision". Until then the panel uses sample decisions.'}</Muted>}
+              <Muted>{`Showing ${list.length} of ${s.rows.length}, most challenged first.${s.hidden > 0 ? ' Others are hidden by your Confluence permissions.' : ''}`}</Muted>
             </Stack>
-          )}
-          {s.insight.lines.length === 0 && <Text>Alerts and reviews on Jira tickets will show up here.</Text>}
-        </SectionMessage>
-      )}
-      {draftText && (
-        <Stack space="space.100">
-          <Text>Select all and copy this into a new Confluence page, fill in the placeholders, and add the label "decision". Nothing has been written.</Text>
-          <CodeBlock text={draftText} language="text" />
-        </Stack>
-      )}
-
-      {s && <Health h={s.health} />}
-
-      {s && !s.unchecked && (
-        <Stack space="space.150">
-          <Heading size="medium">Decisions under pressure</Heading>
-          {pressureRows.length
-            ? <DynamicTable head={pressureHead} rows={pressureRows} />
-            : <Text>No decision has been challenged in the last 30 days. When a ticket conflicts with one, it appears here.</Text>}
-          {pressureRows.length > 0 && <Muted>Review outcomes: each square is one alert. Red outdated, blue approved exception, green still valid, grey not reviewed.</Muted>}
-        </Stack>
-      )}
-
-      {s?.unchecked && <Text>Could not check your Confluence permissions, so no decisions are listed. Try Refresh.</Text>}
-      {s && !s.unchecked && (
-        <Stack space="space.150">
-          <Heading size="medium">All decisions</Heading>
-          <Text>{`${allRows.length} · sorted by most challenged`}</Text>
-          {s.hidden > 0 && <Text>{`${allRows.length} shown. Others are hidden by your Confluence permissions.`}</Text>}
-          {allRows.length === 0
-            ? <Text>No decision pages yet. Create a Confluence page with the label "decision" using the template in the README. Until then the panel uses sample decisions.</Text>
-            : <DynamicTable head={allHead} rows={allRows} />}
-        </Stack>
+          </Box>
+        </>
       )}
       <Muted>Read-only. You only see decisions you can open in Confluence.</Muted>
     </Stack>

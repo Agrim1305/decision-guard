@@ -10,9 +10,10 @@ modules:
   jira:globalPage:
     # Appears under Apps in Jira's top navigation. Same index UI as global:ui. One per app.
     - key: decision-guard-index
-      resource: index-custom
+      resource: index-page/entry
       resolver:
         function: resolver
+      render: native
       title: Decision Guard
   jira:issuePanel:
     - key: jira-issue-panel
@@ -130,11 +131,6 @@ modules:
     - key: status-fn
       handler: jira-status.dynamicStatus
 resources:
-  # The Apps-menu index page is Custom UI (static/index, built from src/frontend/index-custom by npm run build:ui).
-  # The UI Kit version stays in git (resource index-page): point the module back at index-page/entry with render: native to restore it.
-  # global:ui must be native, so it keeps the UI Kit page (resource main).
-  - key: index-custom
-    path: static/index
   - key: main
     path: src/frontend/main/global-ui.jsx
   - key: icons
