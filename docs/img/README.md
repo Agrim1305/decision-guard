@@ -1,1 +1,1 @@
-Placeholder images. Replace each PNG with a real screenshot of the same name (see the TODO comments in the top-level README).
+Screenshots taken from the demo site (one-atlas-h1l4l), Jira light and dark mode, 19 Dec 2026.

@@ -6,6 +6,7 @@
 import { CHOICES } from './review.js';
 
 const DAY = 86400000;
+export const isAgentCheck = (issueKey) => String(issueKey).startsWith('mcp:');
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const STATUS = { ACTIVE: 'Active', SUPERSEDED: 'Superseded', UNDER_REVIEW: 'Under review', ARCHIVED: 'Archived' };
 export const statusLabel = (r) => (r.status === 'malformed' ? 'Needs fixing' : r.status === 'failed' ? 'Failed' : STATUS[r.decisionStatus] || 'Unknown');
@@ -19,15 +20,26 @@ export function overview({ records, visibleIds, audit, reviews, now = Date.now()
   const idOf = new Map(shown.filter((r) => r.decision).map((r) => [r.decision.id, r]));
   const latest = new Map();
   for (const e of [...audit].sort((a, b) => a.at - b.at)) latest.set(e.issueKey, e);
-  const slot = (id) => ({ conflicts: 0, reminders: 0, tickets: [], marks: [], options: [], outdated: 0, exception: 0, followed: 0 });
+  const slot = (id) => ({ conflicts: 0, reminders: 0, tickets: [], marks: [], realConflicts: 0, agentChecks: 0, options: [], outdated: 0, exception: 0, followed: 0 });
   const by = new Map();
   const get = (id) => { if (!by.has(id)) by.set(id, slot(id)); return by.get(id); };
   const alertKeys = new Set();
+  let reviewable = 0; // alerts that came from a ticket, so a person can review them
   for (const e of latest.values()) {
     if (!idOf.has(e.decisionId) || e.at < now - days * DAY) continue;
     const s = get(e.decisionId);
-    if (e.classification === 'CONTRADICTS') { s.conflicts++; s.tickets.push(e.issueKey); s.marks.push({ key: e.issueKey, at: e.at }); if (e.option) s.options.push(e.option); alertKeys.add(`${e.issueKey}:${e.decisionId}`); }
-    else if (e.classification === 'ALREADY_DECIDED') { s.reminders++; alertKeys.add(`${e.issueKey}:${e.decisionId}`); }
+    // Agent checks (Rovo and MCP, ids "mcp:<hash>") have no ticket, so they cannot be reviewed: they count as
+    // challenges and alerts, but not toward review coverage or the Not reviewed count.
+    const agent = isAgentCheck(e.issueKey);
+    if (e.classification === 'CONTRADICTS') {
+      s.conflicts++;
+      if (e.option) s.options.push(e.option);
+      if (agent) s.agentChecks++;
+      else { s.realConflicts++; reviewable++; s.tickets.push(e.issueKey); s.marks.push({ key: e.issueKey, at: e.at }); alertKeys.add(`${e.issueKey}:${e.decisionId}`); }
+    } else if (e.classification === 'ALREADY_DECIDED') {
+      s.reminders++;
+      if (!agent) { reviewable++; alertKeys.add(`${e.issueKey}:${e.decisionId}`); }
+    }
   }
   // Reviews use the same 30-day window as conflicts. reviewedAlerts: reviews that belong to an alert in the window.
   let reviewedAlerts = 0;
@@ -50,7 +62,8 @@ export function overview({ records, visibleIds, audit, reviews, now = Date.now()
     return {
       id, title: record.decision.title || record.title, url: record.url || null, conflicts: s.conflicts, tickets: s.tickets, options: s.options,
       marks: marksFor(id, s.marks, verdictOf, now),
-      reviews: { outdated: s.outdated, exception: s.exception, followed: s.followed, notReviewed: Math.max(0, s.conflicts - reviewers) },
+      reviews: { outdated: s.outdated, exception: s.exception, followed: s.followed, notReviewed: Math.max(0, s.realConflicts - reviewers) },
+      agentChecks: s.agentChecks,
       outcomes: [s.outdated && `${s.outdated} outdated`, s.followed && `${s.followed} still valid`, s.exception && `${s.exception} exception`].filter(Boolean).join(' · ') || 'Not reviewed yet',
       signal: signalOf(s.conflicts, s.outdated),
       sentence: s.conflicts === 0
@@ -70,7 +83,7 @@ export function overview({ records, visibleIds, audit, reviews, now = Date.now()
 
   const ok = records.filter((r) => r.status === 'ok');
   const active = ok.filter((r) => r.decision?.status === 'ACTIVE').length;
-  const pct = totalAlerts ? Math.round((100 * reviewedAlerts) / totalAlerts) : 0;
+  const pct = reviewable ? Math.round((100 * reviewedAlerts) / reviewable) : 0;
   return {
     insight: revisit.length
       ? { tone: 'warning', title: `${plural(revisit.length, 'decision needs', 'decisions need')} attention`, lines: revisit.slice(0, 3).map((p) => ({ id: p.id, text: p.sentence })) }
@@ -79,10 +92,11 @@ export function overview({ records, visibleIds, audit, reviews, now = Date.now()
       // What reviewers said about this month's alerts. The four parts always add up to the alerts.
       donut: [
         { label: 'Outdated', value: said.outdated }, { label: 'Still valid', value: said.followed },
-        { label: 'Approved exception', value: said.exception }, { label: 'Not reviewed', value: Math.max(0, totalAlerts - reviewedAlerts) },
+        { label: 'Approved exception', value: said.exception }, { label: 'Not reviewed', value: Math.max(0, reviewable - reviewedAlerts) },
       ],
       alerts: totalAlerts,
-      coverage: { label: 'Review coverage', value: `${pct}%`, context: totalAlerts ? `${reviewedAlerts} of ${plural(totalAlerts, 'alert', 'alerts')}` : 'no alerts yet', ratio: totalAlerts ? reviewedAlerts / totalAlerts : 0 },
+      reviewable,
+      coverage: { label: 'Review coverage', value: `${pct}%`, context: reviewable ? `${reviewedAlerts} of ${plural(reviewable, 'alert', 'alerts')}` : 'no alerts yet', ratio: reviewable ? reviewedAlerts / reviewable : 0 },
       decisions: { label: 'Decisions tracked', value: String(ok.length), context: `${active} active`, ratio: ok.length ? active / ok.length : 0 },
       conflicts: { label: 'Conflicts this month', value: String(conflicts), context: plural(reminders, 'reminder', 'reminders') },
     },

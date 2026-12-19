@@ -117,7 +117,7 @@ const Stat = ({ value, label }) => (
 
 const Overview = ({ s }) => {
   const h = s.health;
-  const reviewed = Math.round(h.coverage.ratio * h.alerts);
+  const reviewed = Math.round(h.coverage.ratio * h.reviewable);
   const withAlerts = s.rows.filter((r) => r.conflicts > 0 || r.reminders > 0).length; // decisions with at least one alert in 30 days
   const cellOf = (value, label) => <Box xcss={statCard}><Stat value={value} label={label} /></Box>;
   return (

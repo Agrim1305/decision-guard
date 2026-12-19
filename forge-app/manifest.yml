@@ -21,7 +21,7 @@ modules:
       resolver:
         function: resolver-2
       render: native
-      title: Issue panel
+      title: Decision Guard
       icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
   jira:issueContext:
     # Main surface: sidebar panel whose lozenge shows the result without opening it.

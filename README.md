@@ -2,14 +2,21 @@
 
 **Decision memory for teams and their AI agents.**
 
+![Decision Guard index page in Jira: four headline numbers, the decisions under pressure with the tickets that challenged them, and what reviewers said](docs/img/index-light.png)
+
+| A Jira ticket that goes against a decision | A ticket that is related but fine |
+|---|---|
+| ![Jira issue panel: "Goes against a team decision" with the decision, owner, evidence and what to verify](docs/img/panel-review.png) | ![Jira issue panel: no conflicts, with the related decision linked](docs/img/panel-quiet.png) |
+
+![Asking the Decision Guard agent in Rovo whether a change is OK: it answers with a Precedent Receipt](docs/img/rovo-check.png)
+
+<details><summary>Dark mode and how it works</summary>
+
+![Decision Guard index page in Jira dark mode](docs/img/index-dark.png)
+
 ![How Decision Guard works: record a decision, work is checked, conflicts are flagged, decisions stay current](docs/img/how-it-works.png)
 
-![Jira panel: amber "Goes against a team decision" with the Precedent Receipt](docs/img/panel-review.png)
-<!-- TODO screenshot: VOX-1 panel, amber, receipt expanded -->
-![A coding agent calling check_change and revising its plan](docs/img/agent-check.png)
-<!-- TODO screenshot: coding-agent transcript, check_change on "Switch STT to self-hosted Whisper" -->
-![Quiet state: no conflicts](docs/img/panel-quiet.png)
-<!-- TODO screenshot: VOX-9 panel, quiet -->
+</details>
 
 ## Try it in 2 minutes
 
@@ -21,7 +28,7 @@
 3. **Add your own decision:** copy the [decision template](#decision-template) into a Confluence page and give it the label `decision`. Real decisions replace the samples automatically.
 4. **Connect a coding agent over MCP:** an admin turns on `check_change` and `search_decisions` under *Apps > Sites > your site > Connected apps > Decision Guard > Enable tools*, then add the server as described in [Use it from a coding agent](#use-it-from-a-coding-agent-mcp).
 5. **Rovo agent:** needs a Rovo-enabled site, such as a Forge demo site. Ask it "Does *switch STT to self-hosted Whisper* conflict with a decision?" or "Turn this meeting note into a decision".
-6. **Mark a conflict reviewed:** on an alert, choose *Mark reviewed*. Decisions that keep being challenged show up under *Decisions to revisit* on the index page.
+6. **Mark a conflict reviewed:** on an alert, choose *Mark reviewed*. Decisions that keep being challenged show up under *Needs attention* on the index page, with a *Draft replacement* button.
 
 ## How it works
 
@@ -36,7 +43,7 @@ verify before continuing. If nothing conflicts, it stays quiet.
 flowchart LR
   A[Capture: Confluence pages labelled decision] --> B[Guard: ticket or agent plan checked]
   B --> C[Review: plain-English alert, Mark reviewed]
-  C --> D[Renew: Decisions to revisit, draft a replacement]
+  C --> D[Renew: Needs attention, draft a replacement]
   D --> A
 ```
 
@@ -70,7 +77,7 @@ computed from the audit log, one count per issue, with no extra UI and no notifi
 
 - **Plain-English alerts.** Every alert opens with one sentence built from the decision's own fields, for example: "This work goes against a team decision. On 28 Aug 2026 the team chose Deepgram streaming API instead of Self-hosted Whisper (GPU cost and 2 to 3 second latency in our tests). Priya N. made this call, so check with them before starting." The Jira panel, the MCP tools and the Rovo agent share one helper, and MCP output carries it as `summary`. Sample mode says "sample decision".
 - **Mark reviewed.** One stored choice per ticket and decision (still valid, approved exception, looks outdated) with who and when, shown with the Jira user component. A reviewed alert collapses to a grey line with Undo.
-- **Decisions to revisit.** The index page ranks decisions by challenges in the last 30 days, with review counts. At two or more "looks outdated" reviews it offers copyable replacement text (next DEC number, `Supersedes`, Status ACTIVE). Nothing is written to Confluence. Rows follow the same permission filter as the index table.
+- **Needs attention.** The index page ranks decisions by challenges in the last 30 days, with review counts. At two or more "looks outdated" reviews it offers copyable replacement text (next DEC number, `Supersedes`, Status ACTIVE). Nothing is written to Confluence. Rows follow the same permission filter as the index table.
 - **Turn a note into a decision.** The Rovo agent drafts the template from a note and runs the read-only `validate_decision` action, which uses the engine's own parser and lists what is missing in plain English. You publish the page yourself.
 
 ### Permissions and privacy

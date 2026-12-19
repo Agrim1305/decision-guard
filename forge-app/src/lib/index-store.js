@@ -235,7 +235,7 @@ export async function indexView() {
   const ov = overview({ records, visibleIds: visible, audit, reviews, agentUsed: !!used });
   const pressure = ov.pressure.map(({ tickets, options, ...p }) => ({
     ...p,
-    ...(p.signal === 'Revisit' && { draft: draftReplacement({ decision: byId.get(p.id), item: { challenges: p.conflicts, tickets, options, reviews: p.reviews }, nextNumber: next, today }) }),
+    ...(p.signal === 'Revisit' && { draft: draftReplacement({ decision: byId.get(p.id), item: { challenges: p.conflicts, tickets, agentChecks: p.agentChecks, options, reviews: p.reviews }, nextNumber: next, today }) }),
   }));
   const drafts = new Map(pressure.filter((p) => p.draft).map((p) => [p.id, p.draft]));
   const insight = { ...ov.insight, lines: ov.insight.lines.map((l) => ({ ...l, draft: drafts.get(l.id) })) };

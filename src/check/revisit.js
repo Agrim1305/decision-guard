@@ -61,8 +61,18 @@ export function draftReplacement({ decision, item, nextNumber, today }) {
     'Rejected options:',
     `- ${decision.chosen} (<why it no longer fits>)`,
     '',
-    `Context: ${decision.id} was challenged ${item.challenges} time${item.challenges === 1 ? '' : 's'} in 30 days by ${item.tickets.join(', ') || 'no recorded tickets'}. `
+    `Context: ${decision.id} was challenged ${item.challenges} time${item.challenges === 1 ? '' : 's'} in 30 days by ${who(item)}. `
       + `Reviews: ${r.outdated} said it looks outdated, ${r.exception} approved an exception, ${r.followed} said it is still valid. <what changed, in 2-3 sentences>`,
   ];
   return lines.filter((l, i) => !(l === '' && i === 3)).join('\n');
+}
+
+// Who challenged it: ticket keys, and agent checks as a count (their ids are internal hashes, never shown).
+function who(item) {
+  const tickets = item.tickets.filter((k) => !String(k).startsWith('mcp:'));
+  const agents = (item.agentChecks || 0) + (item.tickets.length - tickets.length);
+  const parts = [];
+  if (tickets.length) parts.push(tickets.join(', '));
+  if (agents) parts.push(agents === 1 ? 'a Rovo or coding-agent check' : `${agents} Rovo or coding-agent checks`);
+  return parts.join(' and ') || 'no recorded tickets';
 }

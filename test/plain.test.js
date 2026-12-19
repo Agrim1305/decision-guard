@@ -353,3 +353,31 @@ test('ticket chips: only tickets the viewer can see are kept; no search result m
   assert.deepEqual(visibleMarks(marks, new Set()), []);
   assert.deepEqual(visibleMarks(marks, null), []);
 });
+
+test('agent checks: draft Context counts them instead of showing their ids', () => {
+  const decision = seedDecisions()[0];
+  const item = (tickets, agentChecks = 0) => ({ challenges: tickets.length + agentChecks, tickets, agentChecks, options: [], reviews: { followed: 0, exception: 0, outdated: 2 } });
+  const one = draftReplacement({ decision, item: item(['VOX-1', 'mcp:30dadbe83ae1']), nextNumber: 12, today: '2026-12-19' });
+  assert.match(one, /by VOX-1 and a Rovo or coding-agent check\./);
+  assert.ok(!/mcp:/.test(one), 'no raw id');
+  const many = draftReplacement({ decision, item: item(['mcp:a1', 'mcp:b2', 'mcp:c3']), nextNumber: 12, today: '2026-12-19' });
+  assert.match(many, /by 3 Rovo or coding-agent checks\./);
+  const viaCount = draftReplacement({ decision, item: item(['VOX-2'], 2), nextNumber: 12, today: '2026-12-19' });
+  assert.match(viaCount, /by VOX-2 and 2 Rovo or coding-agent checks\./);
+});
+
+test('agent checks: counted as challenges, but not in Not reviewed, review coverage or chips', () => {
+  const a = [aud('V-1', 'DEC-1', 1), aud('mcp:aaa111', 'DEC-1', 2), aud('mcp:bbb222', 'DEC-1', 3), aud('V-2', 'DEC-2', 1, { classification: 'ALREADY_DECIDED' }), aud('mcp:ccc333', 'DEC-2', 1, { classification: 'ALREADY_DECIDED' })];
+  const r = [{ key: 'review:V-1:DEC-1', choice: 'outdated', at: at1 }];
+  const o = overview({ records: recs, visibleIds: all, audit: a, reviews: r, now });
+  const dec1 = o.pressure.find((p) => p.id === 'DEC-1');
+  assert.equal(dec1.conflicts, 3, 'challenged 3 times still counts agent checks');
+  assert.equal(dec1.agentChecks, 2);
+  assert.deepEqual(dec1.reviews, { outdated: 1, exception: 0, followed: 0, notReviewed: 0 }, 'agent checks are not "not reviewed"');
+  assert.deepEqual(dec1.marks.map((m) => m.key), ['V-1'], 'no chip for an agent check');
+  assert.equal(o.health.alerts, 5);
+  assert.equal(o.health.reviewable, 2);
+  assert.deepEqual([o.health.coverage.value, o.health.coverage.context], ['50%', '1 of 2 alerts']);
+  assert.deepEqual(o.health.donut.find((d) => d.label === 'Not reviewed'), { label: 'Not reviewed', value: 1 });
+  assert.equal(o.health.donut.reduce((x, d) => x + d.value, 0), o.health.reviewable);
+});
