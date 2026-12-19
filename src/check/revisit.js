@@ -60,6 +60,7 @@ export function draftReplacement({ decision, item, nextNumber, today }) {
     `Chosen: ${shared || '<the option the team now chooses>'}`,
     'Rejected options:',
     `- ${decision.chosen} (<why it no longer fits>)`,
+    '',
     `Context: ${decision.id} was challenged ${item.challenges} time${item.challenges === 1 ? '' : 's'} in 30 days by ${item.tickets.join(', ') || 'no recorded tickets'}. `
       + `Reviews: ${r.outdated} said it looks outdated, ${r.exception} approved an exception, ${r.followed} said it is still valid. <what changed, in 2-3 sentences>`,
   ];

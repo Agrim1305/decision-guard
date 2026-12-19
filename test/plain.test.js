@@ -207,7 +207,7 @@ test('the agent prompt: summary first, validate_decision flow, never claims to p
 });
 
 // ---- index page overview ----
-import { overview, signalOf, checklist } from '../src/check/overview.js';
+import { overview, signalOf, checklist, visibleMarks } from '../src/check/overview.js';
 const rec = (n, over = {}) => ({ pageId: `p${n}`, title: `DEC-${n}: t${n}`, url: `https://x/${n}`, status: 'ok', indexedAt: 1, decision: { id: `DEC-${n}`, title: `t${n}`, status: 'ACTIVE', owner: 'Ann' }, ...over });
 const recs = [rec(1), rec(2), rec(3, { decision: { id: 'DEC-3', title: 't3', status: 'SUPERSEDED', owner: 'Bo' } }), rec(4, { status: 'malformed', error: 'Chosen is missing', decision: undefined })];
 const audit4 = [aud('V-1', 'DEC-1', 1), aud('V-2', 'DEC-1', 2), aud('V-3', 'DEC-2', 3), aud('V-4', 'DEC-3', 4), aud('V-5', 'DEC-1', 45), aud('V-6', 'DEC-2', 1, { classification: 'NO_MATCH' }), aud('V-7', 'DEC-2', 1, { classification: 'ALREADY_DECIDED' })];
@@ -333,4 +333,23 @@ test('overview: each decision carries one mark per ticket with its key, age and 
   assert.deepEqual(unreviewed.marks, [{ key: 'V-4', daysAgo: 4, verdict: null }]);
   const reviewOnly = overview({ records: recs, visibleIds: all, audit: [], reviews: rvs, now }).pressure.find((p) => p.id === 'DEC-1');
   assert.deepEqual(reviewOnly.marks.map((m) => m.key), ['V-1', 'V-2']);
+});
+
+test('draft: blank line before Context, and the draft parses back with Context as its own field', async () => {
+  const { parseDecision } = await import('../src/matcher/index.js');
+  const decision = seedDecisions()[0];
+  const text = draftReplacement({ decision, item: { challenges: 2, tickets: ['VOX-1', 'VOX-2'], options: [], reviews: { followed: 0, exception: 0, outdated: 2 } }, nextNumber: 12, today: '2026-12-19' });
+  assert.match(text, /\)\n\nContext: /, 'blank line between the last rejected option and Context');
+  const parsed = parseDecision(text);
+  assert.equal(parsed.ok, true, parsed.reason);
+  assert.match(parsed.decision.context, /^DEC-\d+ was challenged 2 times in 30 days by VOX-1, VOX-2\./);
+  assert.equal(parsed.decision.rejected.length, 1);
+  assert.ok(!/Context:/.test(parsed.decision.rejected[0].reason || ''), 'Context is not swallowed by the last bullet');
+});
+
+test('ticket chips: only tickets the viewer can see are kept; no search result means none', () => {
+  const marks = [{ key: 'VOX-1' }, { key: 'SEC-9' }, { key: 'VOX-3' }];
+  assert.deepEqual(visibleMarks(marks, new Set(['VOX-1', 'VOX-3'])).map((m) => m.key), ['VOX-1', 'VOX-3']);
+  assert.deepEqual(visibleMarks(marks, new Set()), []);
+  assert.deepEqual(visibleMarks(marks, null), []);
 });

@@ -143,3 +143,7 @@ function marksFor(id, challenged, verdictOf, now) {
   }
   return marks.sort((a, b) => a.daysAgo - b.daysAgo || a.key.localeCompare(b.key, undefined, { numeric: true }));
 }
+
+// Chips only for tickets the viewer can open: visibleKeys is what one batched Jira search, run as the viewer, returned.
+// Fails closed: no search result means no chips.
+export const visibleMarks = (marks, visibleKeys) => (visibleKeys ? marks.filter((m) => visibleKeys.has(m.key)) : []);

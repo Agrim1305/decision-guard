@@ -1,16 +1,17 @@
-// Decision health page (Forge Custom UI, no framework), laid out as in docs/index-reference.html.
+// Decision health page (Forge Custom UI), following Atlassian Design System and Forge patterns.
 // Data comes from the existing indexStatus and reindex resolvers and is already filtered to what this viewer
 // can open. No inline styles or scripts (content security policy): colours and states are classes.
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import Button from '@atlaskit/button/new';
 import Heading from '@atlaskit/heading';
-import Avatar from '@atlaskit/avatar';
-import { invoke, view, router, requestJira } from '@forge/bridge';
+import { Checkbox } from '@atlaskit/checkbox';
+import { invoke, view, router, requestJira, Modal } from '@forge/bridge';
 import { readableTime } from '../../../../src/check/freshness.js';
+import { visibleMarks } from '../../../../src/check/overview.js';
 
 const root = document.getElementById('root');
-const state = { types: {}, s: null, busy: false, note: null, draft: null, copied: '', pick: null, filter: 'all', q: '' };
+const state = { types: {}, visibleKeys: null, s: null, busy: false, note: null,  pick: null, filter: 'all', q: '' };
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const rel = (iso) => readableTime(iso).split(' (')[0];
@@ -38,13 +39,12 @@ const mountIslands = () => {
     const label = el.dataset.label;
     if (el.dataset.ads === 'button') r.render(<Button appearance={el.dataset.appearance || 'default'} spacing="compact" isDisabled={el.dataset.disabled === 'true'}>{label}</Button>);
     else if (el.dataset.ads === 'heading') r.render(<Heading size="small" as="h2" id={el.dataset.hid}>{label}</Heading>);
-    else if (el.dataset.ads === 'avatar') r.render(<span className="owner"><Avatar size="xsmall" name={label} /><span>{label}</span></span>);
+    else if (el.dataset.ads === 'checkbox') r.render(<Checkbox isChecked={el.dataset.checked === 'true'} isDisabled label={label} onChange={() => {}} />);
     islands.push(r);
   });
 };
 const btn = (act, label, extra = '') => `<span data-ads="button" data-act="${act}" data-label="${esc(label)}" ${extra}></span>`;
 const h2 = (id, label) => `<span data-ads="heading" data-hid="${id}" data-label="${esc(label)}"></span>`;
-const owner = (name) => (name ? `<span data-ads="avatar" data-label="${esc(name)}"></span>` : '');
 
 const counts = (s) => Object.fromEntries(s.health.donut.map((d) => [BY_LABEL[d.label], d.value]));
 const total = (c) => KEYS.reduce((a, k) => a + c[k], 0);
@@ -59,7 +59,7 @@ const header = (s) => {
     ${btn('refresh', 'Refresh')}<span title="${s.isAdmin ? 'Read every decision page again.' : 'Only Jira site admins can re-index.'}">${btn('reindex', state.busy ? 'Re-indexing...' : 'Re-index', `data-disabled="${state.busy || !s.isAdmin}"`)}</span></div></header>`;
 };
 
-const ownerName = (n) => `<span data-ads="avatar" data-label="${esc(n.replace(/\.$/, ''))}"></span>`;
+const ownerName = (n) => esc(String(n).replace(/\.$/, ''));
 const ownerOf = (s, p) => s.rows.find((r) => r.url && r.url === p.url)?.owner || null;
 const attention = (s) => {
   const items = s.pressure.map((p) => {
@@ -68,7 +68,7 @@ const attention = (s) => {
     const second = out ? ` ${out} reviewer${out === 1 ? '' : 's'} said it looks out of date.` : ' Not reviewed yet.';
     const owner = ownerOf(s, p);
     const revisit = p.signal === 'Revisit';
-    const tks = (p.marks || []).map((m) => { const k = m.verdict || 'notReviewed'; const t = state.types[m.key]; return `<a class="tk ${state.pick === k ? 'on' : ''}" href="/browse/${esc(m.key)}" data-issue="${esc(m.key)}" data-v-chip="${k}" title="${esc(`${m.key}${t?.name ? ` (${t.name})` : ''}, ${m.daysAgo === 0 ? 'today' : `${m.daysAgo} day${m.daysAgo === 1 ? '' : 's'} ago`}. Click to open.`)}">${t?.iconUrl ? `<img class="ti" src="${esc(t.iconUrl)}" alt="${esc(t.name || 'Issue')}" width="16" height="16">` : ''}${esc(m.key)} · ${LABEL[k]}</a>`; }).join('');
+    const tks = visibleMarks(p.marks || [], state.visibleKeys).map((m) => { const k = m.verdict || 'notReviewed'; const t = state.types[m.key]; return `<a class="tk ${state.pick === k ? 'on' : ''}" href="/browse/${esc(m.key)}" data-issue="${esc(m.key)}" data-v-chip="${k}" title="${esc(`${m.key}${t?.name ? ` (${t.name})` : ''}, ${m.daysAgo === 0 ? 'today' : `${m.daysAgo} day${m.daysAgo === 1 ? '' : 's'} ago`}. Click to open.`)}">${t?.iconUrl ? `<img class="ti" src="${esc(t.iconUrl)}" alt="${esc(t.name || 'Issue')}" width="16" height="16">` : ''}${esc(m.key)} · ${LABEL[k]}</a>`; }).join('');
     const name = `${esc(p.id)} ${esc(p.title)}`;
     return `<div class="item ${revisit ? 'revisit' : ''}"><div class="item-body"><strong>${p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener">${name}</a>` : name}</strong><p>${first}${second}</p>${owner ? `<p class="own">Owner ${ownerName(owner)}</p>` : ''}${tks ? `<div class="tickets">${tks}</div>` : ''}</div>
       <div class="item-end"><span class="status"><i class="dot ${revisit ? 'red' : 'grey'}"></i>${revisit ? 'Likely out of date' : 'Waiting for review'}</span>${revisit && p.draft ? `<span data-ads="button" data-appearance="primary" data-draft="${esc(p.id)}" data-label="Draft replacement"></span>` : ''}</div></div>`;
@@ -88,14 +88,18 @@ const stats = (s) => {
   ].join('')}</section>`;
 };
 
+const REQUIRED = [['installed', 'Installed'], ['decisions', 'Decisions added'], ['alert', 'First alert seen'], ['review', 'First alert reviewed']];
 const guide = (s) => {
-  const c = s.checklist, next = c.steps.find((x) => !x.done), pct = (100 * c.done) / c.total;
+  const c = s.checklist, done = (id) => !!c.steps.find((x) => x.id === id)?.done;
+  const open = REQUIRED.some(([id]) => !done(id));
   const li = (k, t) => `<li>${flowIcon[k]}<strong>${t[0]}</strong><p>${t[1]}</p></li>`;
   const arrow = `<li class="arrow" aria-hidden="true">${flowIcon.arrow}</li>`;
-  return `<section class="card" aria-labelledby="gTitle"><div class="card-head">${h2('gTitle', 'How Decision Guard works')}<span class="small">Setup ${c.done} of ${c.total} done</span></div>
+  const needTemplate = c.steps.find((x) => x.id === 'decisions')?.howTemplate;
+  return `<section class="card" aria-labelledby="gTitle"><div class="card-head">${h2('gTitle', 'How Decision Guard works')}</div>
     <ol class="flow">${li('record', ['Record a decision', 'A Confluence page with the label "decision".'])}${arrow}${li('check', ['Work is checked', 'Jira tickets, coding agents and Rovo are compared with it.'])}${arrow}${li('flag', ['Conflicts are flagged', 'A warning appears on the ticket. Someone reviews it.'])}${arrow}${li('renew', ['Decisions stay current', 'Often challenged? Draft a replacement here.'])}</ol>
-    <div class="guide-foot"><span>${next ? `<span class="sub">Next:</span> ${esc(STEP_TEXT[next.id] || next.title)}` : 'Setup complete.'}</span><span class="prog" aria-hidden="true"><svg viewBox="0 0 100 6" preserveAspectRatio="none"><rect class="on" width="${pct}" height="6"/></svg></span></div>
-    ${next?.howTemplate ? `<details><summary>What a decision page looks like</summary><pre>${esc(TEMPLATE)}</pre></details>` : ''}</section>`;
+    <p class="guide-note">You can also ask Rovo. Open Ask Rovo, choose Decision Guard, and describe a planned change.</p>
+    ${open ? `<div class="setup">${REQUIRED.map(([id, t]) => `<span data-ads="checkbox" data-checked="${done(id)}" data-label="${t}"></span>`).join('')}</div>` : ''}
+    ${open && needTemplate ? `<details><summary>What a decision page looks like</summary><pre>${esc(TEMPLATE)}</pre></details>` : ''}</section>`;
 };
 
 const reviewers = (s) => {
@@ -139,37 +143,31 @@ const table = (s) => {
     <p class="small foot">Showing ${list.length} of ${s.rows.length}, most challenged first.${s.hidden > 0 ? ' Others are hidden by your Confluence permissions.' : ''}</p></section>`;
 };
 
-const drawer = (s) => {
-  const p = state.draft && s.pressure.find((x) => x.id === state.draft);
-  return `<div class="scrim" data-act="close"></div><aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="dTitle" aria-hidden="${p ? 'false' : 'true'}"><div class="card-head flush">${h2('dTitle', 'Draft a replacement decision')}${btn('close', 'Close')}</div>
-    <p class="sub">Paste into a new Confluence page, fill in the placeholders, and add the label "decision". Nothing has been written.</p><pre id="draft" tabindex="0">${esc(p?.draft || '')}</pre>
-    <div class="drawer-foot"><span data-ads="button" data-appearance="primary" data-act="copy" data-label="Copy draft"></span><span class="small" id="copied" aria-live="polite">${esc(state.copied)}</span></div></aside>`;
-};
-
 function render() {
   const s = state.s;
-  document.body.classList.toggle('open', !!(s && state.draft));
   if (!s) { root.textContent = 'Loading...'; return; }
   const focus = document.activeElement?.id === 'q';
   unmountIslands();
   root.innerHTML = `${header(s)}${state.note ? `<p class="small note">${esc(state.note)}</p>` : ''}${s.sample ? `<p class="sample"><strong>Sample decisions.</strong> ${esc(s.banner)}</p>` : ''}
     ${s.unchecked ? '<p class="empty">Could not check your Confluence permissions, so no decisions are listed. Try Refresh.</p>'
     : `<div class="main">${attention(s)}${stats(s)}${guide(s)}${reviewers(s)}</div>${table(s)}`}
-    <p class="small foot">Read-only. You only see decisions you can open in Confluence.</p>${drawer(s)}`;
+    <p class="small foot">Read-only. You only see decisions you can open in Confluence.</p>`;
   mountIslands();
   if (focus) { const q = document.getElementById('q'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
 }
 
-// Issue type icons come from Jira as the signed-in user (requestJira), one search for every ticket shown.
+// One batched Jira search as the signed-in user: it returns only tickets they can open, and their issue types.
+// Chips are drawn for exactly those tickets. If the search fails, no chips (fail closed).
 async function loadTypes() {
-  const keys = [...new Set((state.s?.pressure || []).flatMap((p) => (p.marks || []).map((m) => m.key)))].filter((k) => /^[A-Z][A-Z0-9_]*-\d+$/.test(k) && !state.types[k]);
-  if (!keys.length) return;
+  const keys = [...new Set((state.s?.pressure || []).flatMap((p) => (p.marks || []).map((m) => m.key)))].filter((k) => /^[A-Z][A-Z0-9_]*-\d+$/.test(k));
+  if (!keys.length) { state.visibleKeys = new Set(); return; }
   try {
     const res = await requestJira(`/rest/api/3/search/jql?jql=${encodeURIComponent(`key in (${keys.join(',')})`)}&fields=issuetype&maxResults=100`);
-    if (!res.ok) return;
-    for (const i of (await res.json()).issues || []) state.types[i.key] = { iconUrl: i.fields?.issuetype?.iconUrl, name: i.fields?.issuetype?.name };
+    if (!res.ok) { state.visibleKeys = null; return; }
+    state.visibleKeys = new Set();
+    for (const i of (await res.json()).issues || []) { state.visibleKeys.add(i.key); state.types[i.key] = { iconUrl: i.fields?.issuetype?.iconUrl, name: i.fields?.issuetype?.name }; }
     render();
-  } catch { /* no icons is fine */ }
+  } catch { state.visibleKeys = null; }
 }
 const load = async () => { state.s = await invoke('indexStatus'); render(); loadTypes(); };
 
@@ -177,7 +175,7 @@ root.addEventListener('click', async (e) => {
   const iss = e.target.closest('[data-issue]');
   if (iss) { e.preventDefault(); router.open(`/browse/${iss.dataset.issue}`); return; }
   const d = e.target.closest('[data-draft]');
-  if (d) { state.draft = d.dataset.draft; state.copied = ''; render(); return; }
+  if (d) { new Modal({ resource: 'index-custom', size: 'fullscreen', context: { decisionId: d.dataset.draft }, closeOnEscape: true }).open(); return; }
   const v = e.target.closest('[data-v]');
   if (v) { state.pick = state.pick === v.dataset.v ? null : v.dataset.v; render(); return; }
   const f = e.target.closest('[data-f]');
@@ -186,16 +184,7 @@ root.addEventListener('click', async (e) => {
   if (!b) return;
   const a = b.dataset.act;
   if (a === 'refresh') await load();
-  else if (a === 'close') { state.draft = null; render(); }
-  else if (a === 'copy') {
-    const pre = document.getElementById('draft');
-    try { await navigator.clipboard.writeText(pre.textContent); state.copied = 'Copied.'; }
-    catch {
-      const r = document.createRange(); r.selectNodeContents(pre); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
-      state.copied = 'Selected. Press Cmd+C or Ctrl+C to copy.';
-    }
-    document.getElementById('copied').textContent = state.copied;
-  } else if (a === 'reindex') {
+  else if (a === 'reindex') {
     state.busy = true; render();
     const r = await invoke('reindex');
     state.note = r.queued ? null : r.message;
@@ -203,7 +192,32 @@ root.addEventListener('click', async (e) => {
   }
 });
 root.addEventListener('input', (e) => { if (e.target.id === 'q') { state.q = e.target.value; render(); } });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.draft) { state.draft = null; render(); } });
+
+// Modal view: the same resource, opened with context { decisionId }. Shows the draft and two buttons.
+async function bootModal(decisionId) {
+  const status = await invoke('indexStatus');
+  const draft = status.pressure.find((p) => p.id === decisionId)?.draft || '';
+  const msg = { text: '' };
+  root.innerHTML = `<div class="modal"><div class="modal-body">${h2('dTitle', 'Draft a replacement decision')}<p class="sub">Paste into a new Confluence page, fill in the placeholders, and add the label "decision". Nothing has been written.</p><pre id="draft" tabindex="0">${esc(draft || 'This draft is not available any more. Close this and reopen it from the page.')}</pre></div>
+    <div class="modal-foot"><span class="small" id="copied" aria-live="polite"></span><span class="spacer"></span>${btn('close', 'Close')}<span data-ads="button" data-appearance="primary" data-act="copy" data-label="Copy draft"></span></div></div>`;
+  mountIslands();
+  root.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-act]');
+    if (!b) return;
+    if (b.dataset.act === 'close') { view.close(); return; }
+    const pre = document.getElementById('draft');
+    try { await navigator.clipboard.writeText(pre.textContent); msg.text = 'Copied.'; }
+    catch {
+      const r = document.createRange(); r.selectNodeContents(pre); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+      msg.text = 'Selected. Press Cmd+C or Ctrl+C to copy.';
+    }
+    document.getElementById('copied').textContent = msg.text;
+  });
+}
 
 setInterval(() => { if (state.s?.freshness?.startsWith('Indexing')) load(); }, 10000);
-view.theme.enable().catch(() => {}).finally(load);
+view.theme.enable().catch(() => {}).finally(async () => {
+  const ctx = await view.getContext().catch(() => null);
+  const decisionId = ctx?.extension?.modal?.decisionId;
+  if (decisionId) bootModal(decisionId); else load();
+});
