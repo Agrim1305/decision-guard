@@ -2,19 +2,22 @@
 // UI Kit components only. Everything per decision is already filtered to what this viewer can open;
 // ticket chips are drawn only for tickets one batched Jira search, run as the viewer, returned.
 import React, { useState, useEffect } from 'react';
-import { Text, Heading, Button, ButtonGroup, Stack, Inline, Box, Link, Image, Textfield, DynamicTable, CodeBlock, SectionMessage, xcss } from '@forge/react';
+import { Text, Heading, Button, ButtonGroup, Stack, Inline, Box, Link, Image, Textfield, DynamicTable, CodeBlock, SectionMessage, Icon, Pressable, useProductContext, xcss } from '@forge/react';
 import { invoke, requestJira } from '@forge/bridge';
 import { readableTime } from '../../../../src/check/freshness.js';
 import { visibleMarks } from '../../../../src/check/overview.js';
 
-const panel = xcss({ borderColor: 'color.border', borderStyle: 'solid', borderWidth: 'border.width', borderRadius: 'border.radius.300', padding: 'space.300' });
-const card = { borderColor: 'color.border', borderStyle: 'solid', borderWidth: 'border.width', borderRadius: 'border.radius.300', padding: 'space.300' };
+const panel = xcss({ borderColor: 'color.border', borderStyle: 'solid', borderWidth: 'border.width', borderRadius: 'radius.xlarge', padding: 'space.300' });
+const card = { borderColor: 'color.border', borderStyle: 'solid', borderWidth: 'border.width', borderRadius: 'radius.xlarge', padding: 'space.300' };
 const wide = xcss({ ...card, width: '64%' });
 const narrow = xcss({ ...card, width: '36%' });
-const statCard = xcss({ ...card, width: '25%' });
-const rowBox = xcss({ borderColor: 'color.border', borderStyle: 'solid', borderWidth: 'border.width', borderRadius: 'border.radius.200', padding: 'space.200' });
+const statCard = xcss({ ...card, padding: 'space.200', width: '25%' });
+const stripDark = xcss({ backgroundColor: 'color.background.accent.blue.subtler', borderRadius: 'radius.xlarge', paddingBlock: 'space.300', paddingInline: 'space.400' });
+const strip = xcss({ backgroundColor: 'color.background.brand.boldest', borderRadius: 'radius.xlarge', paddingBlock: 'space.300', paddingInline: 'space.400' });
+const lightButton = (dark) => xcss({ backgroundColor: dark ? 'color.background.brand.boldest' : 'elevation.surface', borderColor: 'color.border.bold', borderStyle: 'solid', borderWidth: 'border.width', borderRadius: 'radius.medium', paddingBlock: 'space.075', paddingInline: 'space.150' });
+const rowBox = xcss({ borderColor: 'color.border', borderStyle: 'solid', borderWidth: 'border.width', borderRadius: 'radius.large', padding: 'space.200' });
 const DOT = { red: 'color.background.accent.red.bolder', green: 'color.background.accent.green.bolder', purple: 'color.background.accent.purple.bolder', grey: 'color.background.accent.gray.bolder' };
-const dot = (c) => xcss({ width: 'size.100', height: 'size.100', borderRadius: 'border.radius.circle', backgroundColor: DOT[c] });
+const dot = (c) => xcss({ width: 'size.100', height: 'size.100', borderRadius: 'radius.full', backgroundColor: DOT[c] });
 
 const LABEL = { outdated: 'Outdated', followed: 'Still valid', exception: 'Approved exception', notReviewed: 'Not reviewed yet' };
 const BY_LABEL = { Outdated: 'outdated', 'Still valid': 'followed', 'Approved exception': 'exception', 'Not reviewed': 'notReviewed' };
@@ -66,7 +69,7 @@ const Attention = ({ s, types, visibleKeys, openDraft, setOpenDraft }) => {
                 </Inline>
               </Inline>
               <Muted>{sentence}</Muted>
-              <Inline spread="space-between" alignBlock="center" shouldWrap>
+              <Inline spread="space-between" alignBlock="end" space="space.200">
                 <Inline space="space.200" shouldWrap>{chips.map((m) => <Chip key={m.key} m={m} type={types[m.key]} />)}</Inline>
                 {revisit && p.draft && <Button appearance="primary" onClick={() => setOpenDraft(openDraft === p.id ? null : p.id)}>{openDraft === p.id ? 'Hide draft' : 'Draft replacement'}</Button>}
               </Inline>
@@ -107,30 +110,35 @@ const Setup = ({ s }) => {
   );
 };
 
-const Stat = ({ value, label }) => (
-  <Stack space="space.025">
-    <Heading size="large">{String(value)}</Heading>
-    <Muted>{label}</Muted>
-  </Stack>
+const iconTile = (bg) => xcss({ backgroundColor: bg, borderRadius: 'radius.large', padding: 'space.100' });
+const Stat = ({ value, label, glyph, bg }) => (
+  <Inline space="space.150" alignBlock="center">
+    <Box xcss={iconTile(bg)}><Icon glyph={glyph} label="" size="medium" /></Box>
+    <Stack space="space.0">
+      <Heading size="medium">{String(value)}</Heading>
+      <Muted>{label}</Muted>
+    </Stack>
+  </Inline>
 );
 
-const Overview = ({ s }) => {
+const Overview = ({ s, dark }) => {
+  const tone = dark ? 'subtle' : 'subtlest';
   const h = s.health;
   const reviewed = Math.round(h.coverage.ratio * h.reviewable);
   const withAlerts = s.rows.filter((r) => r.conflicts > 0 || r.reminders > 0).length; // decisions with at least one alert in 30 days
-  const cellOf = (value, label) => <Box xcss={statCard}><Stat value={value} label={label} /></Box>;
+  const cellOf = (value, label, glyph, bg) => <Box xcss={statCard}><Stat value={value} label={label} glyph={glyph} bg={bg} /></Box>;
   return (
     <Inline space="space.200" alignBlock="stretch">
-      {cellOf(h.decisions.value, 'Decisions tracked')}{cellOf(withAlerts, 'Under pressure')}
-      {cellOf(h.alerts, 'Alerts (30 days)')}{cellOf(h.alerts ? `${reviewed} of ${h.alerts}` : '0', 'Alerts reviewed')}
+      {cellOf(h.decisions.value, 'Decisions', 'page', `color.background.accent.blue.${tone}`)}{cellOf(withAlerts, 'Under pressure', 'warning', `color.background.accent.orange.${tone}`)}
+      {cellOf(h.alerts, 'Alerts, 30 days', 'notification', `color.background.accent.purple.${tone}`)}{cellOf(h.reviewable ? `${reviewed} of ${h.reviewable}` : '0', 'Reviewed', 'check-circle', `color.background.accent.green.${tone}`)}
     </Inline>
   );
 };
 
 // The chart's own legend names each category with its count, e.g. "Outdated (2)".
 const VERDICT_BG = { Outdated: 'color.background.accent.red.bolder', 'Still valid': 'color.background.accent.green.bolder', 'Approved exception': 'color.background.accent.purple.bolder', 'Not reviewed': 'color.background.accent.gray.subtle' };
-const barTrack = xcss({ backgroundColor: 'color.background.neutral', borderRadius: 'border.radius', height: '16px', width: '100%' });
-const legendDot = (bg) => xcss({ backgroundColor: bg, borderRadius: 'border.radius', width: '12px', height: '12px' });
+const barTrack = xcss({ backgroundColor: 'color.background.neutral', borderRadius: 'radius.small', height: '16px', width: '100%' });
+const legendDot = (bg) => xcss({ backgroundColor: bg, borderRadius: 'radius.small', width: '12px', height: '12px' });
 
 // Styled like Atlassian's own usage page: big "N of M" on the right, one stacked bar, a legend with counts.
 const Reviewers = ({ s }) => {
@@ -146,7 +154,7 @@ const Reviewers = ({ s }) => {
       <Inline spread="space-between" alignBlock="start">
         <Stack space="space.050">
           <Heading size="small">What reviewers said</Heading>
-          <Muted>Alerts in the last 30 days</Muted>
+          <Muted>Ticket alerts, last 30 days</Muted>
         </Stack>
         <Heading size="large">{n ? `${reviewed} of ${n}` : '0'}</Heading>
       </Inline>
@@ -155,8 +163,8 @@ const Reviewers = ({ s }) => {
       </Box>
       <Stack space="space.100">
         {s.health.donut.map((d) => (
-          <Inline key={d.label} spread="space-between" alignBlock="center">
-            <Inline space="space.100" alignBlock="center"><Box xcss={legendDot(VERDICT_BG[d.label])} /><Text weight="medium">{d.label}</Text></Inline>
+          <Inline key={d.label} spread="space-between" alignBlock="baseline">
+            <Inline space="space.100" alignBlock="baseline"><Box xcss={legendDot(VERDICT_BG[d.label])} /><Text weight="medium">{d.label}</Text></Inline>
             <Text weight="bold">{String(d.value)}</Text>
           </Inline>
         ))}
@@ -172,6 +180,8 @@ const head = { cells: [
 ] };
 
 export const IndexBody = () => {
+  const ctx = useProductContext();
+  const dark = ctx?.theme?.colorMode === 'dark';
   const [s, setS] = useState(null);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState(null);
@@ -228,22 +238,31 @@ export const IndexBody = () => {
   }));
   const broken = s.malformed + s.failed;
 
+  const onStrip = dark ? 'color.text' : 'color.text.inverse';
+  const btnText = dark ? 'color.text.inverse' : 'color.text';
+  const pressured = s.rows.filter((r) => r.conflicts > 0 || r.reminders > 0).length;
+  const headline = pressured ? `${pressured} decision${pressured === 1 ? ' needs' : 's need'} your attention` : 'Your team is working in line with its decisions';
+  const today = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   return (
     <Stack space="space.300">
-      <Inline spread="space-between" alignBlock="center" shouldWrap space="space.200">
-        <Muted>Decision Guard warns when new Jira work, coding agents or Rovo go against a decision your team recorded in Confluence.</Muted>
-        <Inline space="space.100" alignBlock="center" shouldWrap>
-          <Muted>{s.freshness.replace(/^Decisions last synced /, 'Synced ')}</Muted>
-          {broken > 0 && <Text color="color.text.danger">{`${broken} page${broken === 1 ? '' : 's'} need fixing`}</Text>}
-          <Button onClick={load}>Refresh</Button>
-          {s.isAdmin && <Button onClick={reindex} isDisabled={busy}>{busy ? 'Re-indexing...' : 'Re-index'}</Button>}
+      <Box xcss={dark ? stripDark : strip}>
+        <Inline spread="space-between" alignBlock="center" shouldWrap space="space.200">
+          <Stack space="space.075">
+            <Heading size="medium" color={onStrip}>{headline}</Heading>
+            <Text color={onStrip}>Warns when new Jira work, coding agents or Rovo go against a decision recorded in Confluence.</Text>
+            <Text color={onStrip}>{`${today} · ${s.freshness.replace(/^Decisions last synced /, 'Synced ')}${broken > 0 ? ` · ${broken} page${broken === 1 ? '' : 's'} need fixing` : ''}`}</Text>
+          </Stack>
+          <Inline space="space.150">
+            <Pressable xcss={lightButton(dark)} onClick={load}><Text weight="medium" color={btnText}>Refresh</Text></Pressable>
+            {s.isAdmin && <Pressable xcss={lightButton(dark)} onClick={reindex} isDisabled={busy}><Text weight="medium" color={btnText}>{busy ? 'Re-indexing...' : 'Re-index'}</Text></Pressable>}
+          </Inline>
         </Inline>
-      </Inline>
+      </Box>
       {note && <Muted>{note}</Muted>}
       {s.sample && <SectionMessage appearance="information"><Text>{s.banner}</Text></SectionMessage>}
       {s.unchecked ? <Text>Could not check your Confluence permissions, so no decisions are listed. Try Refresh.</Text> : (
         <>
-          <Overview s={s} />
+          <Overview s={s} dark={dark} />
           <Inline space="space.200" alignBlock="start">
             <Box xcss={wide}>
               <Stack space="space.150">
