@@ -72,7 +72,7 @@ modules:
       name: validate_decision
       function: validate-decision-fn
       actionVerb: GET
-      description: Check a drafted decision against the Decision Guard template. Read-only. Returns ok with the parsed fields, or a plain-English list of what is missing or invalid, plus nextNumber, the next free DEC number. Flags an id already in use. Does not publish anything.
+      description: Check a drafted decision against the template. Read-only. Returns ok with parsed fields or a plain-English list of problems, plus nextNumber (next free DEC number); flags an id in use. Publishes nothing.
       inputs:
         text:
           title: Decision text
