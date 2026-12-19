@@ -83,6 +83,8 @@ export function overview({ records, visibleIds, audit, reviews, now = Date.now()
       decisions: { label: 'Decisions tracked', value: String(ok.length), context: `${active} active`, ratio: ok.length ? active / ok.length : 0 },
       conflicts: { label: 'Conflicts this month', value: String(conflicts), context: plural(reminders, 'reminder', 'reminders') },
     },
+    trend: weeklyConflicts(latest, idOf, now),
+    activity: recentActivity({ latest, reviews, idOf, now }),
     checklist: checklist({ decisions: ok.length, alertSeen: audit.some((e) => e.classification === 'CONTRADICTS' || e.classification === 'ALREADY_DECIDED'), reviewed: reviews.some((r) => CHOICES[r.choice]), agentUsed }),
     pressure, rows,
   };
@@ -99,4 +101,30 @@ export function checklist({ decisions, alertSeen, reviewed, agentUsed }) {
   ];
   const done = steps.filter((x) => x.done).length;
   return { steps, done, total: steps.length, progress: `${done} of ${steps.length} done`, showAtTop: done < 3 };
+}
+
+// Conflicts per week for the last 8 weeks, oldest first, only for decisions the viewer can open.
+export function weeklyConflicts(latest, idOf, now, weeks = 8) {
+  const out = Array(weeks).fill(0);
+  for (const e of latest.values()) {
+    if (e.classification !== 'CONTRADICTS' || !idOf.has(e.decisionId)) continue;
+    const w = Math.floor((now - e.at) / (7 * DAY));
+    if (w >= 0 && w < weeks) out[weeks - 1 - w]++;
+  }
+  return out;
+}
+
+// Newest alerts and reviews first, at most 6, only for decisions the viewer can open. Plain sentences, no codes.
+export function recentActivity({ latest, reviews, idOf, now, max = 6 }) {
+  const items = [];
+  for (const e of latest.values()) {
+    if (!idOf.has(e.decisionId)) continue;
+    if (e.classification === 'CONTRADICTS') items.push({ kind: 'conflict', at: e.at, text: `${e.issueKey} conflicts with ${e.decisionId}` });
+    else if (e.classification === 'ALREADY_DECIDED') items.push({ kind: 'reminder', at: e.at, text: `${e.issueKey} reopens ${e.decisionId}, which was already decided` });
+  }
+  for (const r of reviews) {
+    const [, issue, dec] = String(r.key || '').split(':');
+    if (CHOICES[r.choice] && idOf.has(dec) && r.at <= now) items.push({ kind: 'review', at: r.at, text: `${issue} reviewed against ${dec}: ${CHOICES[r.choice]}` });
+  }
+  return items.sort((a, b) => b.at - a.at).slice(0, max);
 }

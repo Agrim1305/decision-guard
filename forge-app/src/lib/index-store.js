@@ -241,5 +241,5 @@ export async function indexView() {
   const insight = { ...ov.insight, lines: ov.insight.lines.map((l) => ({ ...l, draft: drafts.get(l.id) })) };
   const { pages, ...status2 } = rest;
   const shown = visiblePages(pages, visible);
-  return { ...status2, hidden: shown.hidden, unchecked: shown.unchecked, isAdmin, insight, health: ov.health, checklist: ov.checklist, pressure, rows: ov.rows };
+  return { ...status2, hidden: shown.hidden, unchecked: shown.unchecked, isAdmin, insight, health: ov.health, trend: ov.trend, activity: ov.activity, checklist: ov.checklist, pressure, rows: ov.rows };
 }

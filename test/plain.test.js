@@ -301,3 +301,24 @@ test('overview: a decision page the viewer cannot open contributes no row, alert
   assert.deepEqual([none.rows, none.pressure, none.insight.lines], [[], [], []]);
   assert.equal(none.health.alerts, 0);
 });
+
+test('overview: eight-week trend counts conflicts per week, oldest first, and respects the viewer filter', () => {
+  const a = [aud('V-1', 'DEC-1', 1), aud('V-2', 'DEC-1', 2), aud('V-3', 'DEC-2', 9), aud('V-4', 'DEC-3', 20), aud('V-5', 'DEC-1', 70), aud('V-6', 'DEC-2', 1, { classification: 'ALREADY_DECIDED' })];
+  const o = overview({ records: recs, visibleIds: all, audit: a, reviews: [], now });
+  assert.deepEqual(o.trend, [0, 0, 0, 0, 0, 1, 1, 2]);
+  assert.equal(o.trend.length, 8);
+  const hidden = overview({ records: recs, visibleIds: new Set(['p2']), audit: a, reviews: [], now });
+  assert.deepEqual(hidden.trend, [0, 0, 0, 0, 0, 0, 1, 0]);
+});
+
+test('overview: recent activity is newest first, at most 6, plain sentences, permission filtered', () => {
+  const o = overview({ records: recs, visibleIds: all, audit: audit4, reviews: rvs, now });
+  assert.equal(o.activity.length, 6);
+  assert.ok(o.activity.every((x, i, arr) => i === 0 || arr[i - 1].at >= x.at));
+  assert.ok(o.activity.some((x) => x.text === 'V-2 reviewed against DEC-1: Decision looks outdated'));
+  assert.ok(o.activity.some((x) => x.text === 'V-7 reopens DEC-2, which was already decided'));
+  assert.ok(o.activity.every((x) => !/CONTRADICTS|ALREADY_DECIDED|_/.test(x.text.replace(/V-\d/g, ''))));
+  const only2 = overview({ records: recs, visibleIds: new Set(['p2']), audit: audit4, reviews: rvs, now });
+  assert.ok(only2.activity.every((x) => /DEC-2/.test(x.text)));
+  assert.deepEqual(overview({ records: recs, visibleIds: null, audit: audit4, reviews: rvs, now }).activity, []);
+});
