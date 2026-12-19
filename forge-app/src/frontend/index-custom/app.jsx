@@ -175,7 +175,7 @@ root.addEventListener('click', async (e) => {
   const iss = e.target.closest('[data-issue]');
   if (iss) { e.preventDefault(); router.open(`/browse/${iss.dataset.issue}`); return; }
   const d = e.target.closest('[data-draft]');
-  if (d) { new Modal({ resource: 'index-custom', size: 'fullscreen', context: { decisionId: d.dataset.draft }, closeOnEscape: true }).open(); return; }
+  if (d) { new Modal({ resource: 'index-custom', size: 'large', context: { decisionId: d.dataset.draft }, closeOnEscape: true }).open(); return; }
   const v = e.target.closest('[data-v]');
   if (v) { state.pick = state.pick === v.dataset.v ? null : v.dataset.v; render(); return; }
   const f = e.target.closest('[data-f]');
