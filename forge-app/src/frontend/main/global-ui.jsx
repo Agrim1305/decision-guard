@@ -1,3 +1,4 @@
+// Entry for the global:ui page.
 import React from "react";
 import ForgeReconciler from "@forge/react";
 import { Global, Sidebar, LinkMenuItem, Main } from "@forge/react/global";

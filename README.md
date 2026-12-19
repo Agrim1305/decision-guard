@@ -1,6 +1,13 @@
 # Decision Guard
 
-**Catch decision conflicts before they become code.**
+**Decision memory for teams and their AI agents.**
+
+![Jira panel: amber "Goes against a team decision" with the Precedent Receipt](docs/img/panel-review.png)
+<!-- TODO screenshot: VOX-1 panel, amber, receipt expanded -->
+![A coding agent calling check_change and revising its plan](docs/img/agent-check.png)
+<!-- TODO screenshot: coding-agent transcript, check_change on "Switch STT to self-hosted Whisper" -->
+![Quiet state: no conflicts](docs/img/panel-quiet.png)
+<!-- TODO screenshot: VOX-9 panel, quiet -->
 
 ## Try it in 2 minutes
 
@@ -11,7 +18,10 @@
    - "Switch voice replies to Amazon Polly": **alert from the active decision** (DEC-10), not the superseded one (DEC-9).
 3. **Add your own decision:** copy the [decision template](#decision-template) into a Confluence page and give it the label `decision`. Real decisions replace the samples automatically.
 4. **Connect a coding agent over MCP:** an admin turns on `check_change` and `search_decisions` under *Apps > Sites > your site > Connected apps > Decision Guard > Enable tools*, then add the server as described in [Use it from a coding agent](#use-it-from-a-coding-agent-mcp).
-5. **Rovo agent:** needs Rovo enabled on the site.
+5. **Rovo agent:** needs a Rovo-enabled site, such as a Forge demo site. Ask it "Does *switch STT to self-hosted Whisper* conflict with a decision?" or "Turn this meeting note into a decision".
+6. **Mark a conflict reviewed:** on an alert, choose *Mark reviewed*. Decisions that keep being challenged show up under *Decisions to revisit* on the index page.
+
+## How it works
 
 Search tells you what your team decided. Decision Guard checks whether the work you're about to do respects it.
 
@@ -20,16 +30,116 @@ Decision Guard checks proposed work (a Jira ticket, or a coding agent's plan) ag
 log, and returns a **Precedent Receipt**: which decision, who made it, when, the rule that fired, and what to
 verify before continuing. If nothing conflicts, it stays quiet.
 
-Built on Atlassian Forge for Codegeist 2026.
+```mermaid
+flowchart LR
+  A[Capture: Confluence pages labelled decision] --> B[Guard: ticket or agent plan checked]
+  B --> C[Review: plain-English alert, Mark reviewed]
+  C --> D[Renew: Decisions to revisit, draft a replacement]
+  D --> A
+```
 
-![Jira panel: amber "Review suggested" with the Precedent Receipt](docs/img/panel-review.png)
-<!-- TODO screenshot: VOX-1 panel, amber, receipt expanded -->
-![A coding agent calling check_change and revising its plan](docs/img/agent-check.png)
-<!-- TODO screenshot: coding-agent transcript, check_change on "Switch STT to self-hosted Whisper" -->
-![Quiet state: no conflicts](docs/img/panel-quiet.png)
-<!-- TODO screenshot: VOX-9 panel, quiet -->
+BM25 retrieves the top 3 candidate decisions. Explicit rules then decide, in order:
 
-## Measured, not claimed
+1. Proposes a rejected option, within scope → **CONTRADICTS**
+2. Moves away from the chosen option → **CONTRADICTS**
+3. Breaks a "must not" constraint → **CONTRADICTS**
+4. Re-opens a settled choice → **ALREADY_DECIDED**
+5. Only shares the topic → **RELATED** (shown quietly, never an alert)
+
+Superseded decisions never alert, and decisions under review never alert. An LLM never decides whether a conflict fires. See `ARCHITECTURE.md`.
+
+Each decision becomes a weighted BM25 document, with title, aliases and the chosen option counted more than context, and a ticket is lowercased, stripped of apostrophe suffixes, stemmed lightly, and has a few multi-word phrases and synonyms folded together ("self-hosted", "speech to text"). BM25 retrieves the top 3 candidate decisions, plus any decision whose uniquely identifying option words the ticket uses. Each candidate then goes through the rules in order: a proposed rejected option, a move away from the chosen option, a broken "must not" constraint, and, for the top candidate only, re-opening a settled choice. Direction comes from cue words: "switch", "adopt" and "add" read as moving toward something, "migrate off", "remove" and "stop using" as moving away, and "explain" or "document" mark a mention that never alerts, while "evaluate", "compare" and "alternatives" mark re-opening. A decision's `Excludes` list is its scope guard: if the ticket uses an excluded term, a rejected-option hit drops to RELATED and stays quiet (MongoDB for analytics events, for example). SUPERSEDED and ARCHIVED decisions are not indexed, because their chosen and rejected options are history and would alert against the decision that replaced them (Polly was chosen in the superseded DEC-9 and rejected in the active DEC-10); a decision is superseded only when its page says so, never by date. UNDER_REVIEW decisions are indexed so they can show as RELATED, but they never alert, since a decision the team is already reconsidering should not block work. It reads words, not meaning, so paraphrases with no shared identifying terms are missed (see Limits).
+
+```
+Confluence page labelled "decision" ─ created/updated event ─▶ indexer (parse, never alert from a malformed page)
+   ▶ Forge KVS (parsed decisions, per-page status)
+   ▶ engine: normalise ▶ BM25 top 3 ▶ explicit rules ▶ Precedent Receipt
+   ▶ surfaces: rovo:mcp tools (any MCP-compatible agent, Rovo Dev) · Rovo agent · Jira issue panel
+   ▶ audit log (no ticket text) ▶ drift signal
+```
+
+One engine, two surfaces. The same receipt reaches a coding agent and a person. Details in `ARCHITECTURE.md`.
+
+**Drift signal.** If a decision has been contradicted by 3 or more distinct issues or checks in 30 days,
+the receipt adds "This decision has been contradicted N times in 30 days. Owner review suggested." It is
+computed from the audit log, one count per issue, with no extra UI and no notifications.
+
+## Features
+
+- **Plain-English alerts.** Every alert opens with one sentence built from the decision's own fields, for example: "This work goes against a team decision. On 28 Aug 2026 the team chose Deepgram streaming API instead of Self-hosted Whisper (GPU cost and 2 to 3 second latency in our tests). Priya N. made this call, so check with them before starting." The Jira panel, the MCP tools and the Rovo agent share one helper, and MCP output carries it as `summary`. Sample mode says "sample decision".
+- **Mark reviewed.** One stored choice per ticket and decision (still valid, approved exception, looks outdated) with who and when, shown with the Jira user component. A reviewed alert collapses to a grey line with Undo.
+- **Decisions to revisit.** The index page ranks decisions by challenges in the last 30 days, with review counts. At two or more "looks outdated" reviews it offers copyable replacement text (next DEC number, `Supersedes`, Status ACTIVE). Nothing is written to Confluence. Rows follow the same permission filter as the index table.
+- **Turn a note into a decision.** The Rovo agent drafts the template from a note and runs the read-only `validate_decision` action, which uses the engine's own parser and lists what is missing in plain English. You publish the page yourself.
+
+### Permissions and privacy
+
+What is stored, for how long, and what is not: see [PRIVACY.md](PRIVACY.md). The index page lists only the decision pages the viewer can open, and only Jira site admins can re-index.
+
+- **Read-only scopes:** `read:jira-work`, `read:confluence-content.all`, `read:confluence-content.summary`,
+  `read:page:confluence`, `read:label:confluence`, `read:confluence-space.summary` (Forge requires it for label events), `search:confluence`, plus `storage:app`. The app never writes to Jira or Confluence.
+- **Restricted decisions:** the panel and both MCP tools check, as the calling user, whether they can open the decision page.
+  If they can't, the receipt shows only "A restricted decision may apply. Ask the decision owner." No title, owner or evidence.
+  `search_decisions` ranks every match, drops the ones the user can't open, then returns the first 3, so a restricted decision neither appears nor shortens the list. If the permission check fails for any reason, it fails closed.
+- **Audit log:** issue key (or a hash for MCP checks), decision id, rule, class, matcher version, time. Never ticket text.
+- **Decision text is data:** capped, sanitised and flagged if it reads like an instruction. The LLM explains receipts; it never decides conflicts.
+
+### Sample mode
+
+When no real decision is indexed, the engine runs on the bundled seed decisions (`seed/decisions`, mirrored into
+`src/sample/` for the Forge bundle: `npm run gen:sample`). Everything is labelled: a panel banner ("Sample decisions:
+add Confluence pages labelled 'decision' to use your own"), a "Sample" tag on every receipt, "(sample)" on the
+lozenge, `sample: true` in agent output, and decision links that open the decision's own file in `seed/decisions` in this repo. Sample checks
+are not written to the audit log, so they never feed the drift signal. As soon as one real decision is indexed,
+samples are gone. A page that only parses as malformed does not count as a real decision.
+It needs no extra scopes and no Confluence content.
+
+### Freshness and timing
+
+- The panel footer and the index page show "Decisions last synced N min ago", or the failure reason if the last sync failed.
+- Each check logs one JSON line (`dg.check`: total, storage and Atlassian API ms, cache hit or miss; no ticket text).
+  Storage and API figures are sums of call durations, so overlapping calls can exceed the total.
+  Read p50 and p95 with `cd forge-app && forge logs -e production --since 1d -n 1000 | node ../scripts/log-stats.js`.
+
+### Use it from a coding agent (MCP)
+
+1. Install the app on your site (`forge install`, see below), then in Atlassian Administration open
+   *Apps > Sites > your site > Connected apps > Decision Guard* and turn on `check_change` and `search_decisions`.
+2. Add the server (the id is the UUID in `forge-app/manifest.yml` `app.id`):
+   ```
+   <your-agent> mcp add --transport http decision-guard https://mcp.atlassian.com/forge/<app-id>
+   ```
+3. Connect the server from your agent's MCP settings and approve the OAuth consent for your site.
+4. `AGENTS.md` in this repo tells agents to call `check_change` with their plan before editing, and to stop and report a CONTRADICTS receipt (for ALREADY_DECIDED it confirms compliance and continues).
+   Copy its "Decision checks" section into your own repo.
+
+Tools: `check_change(text)` returns the receipt (class, decision id, title, link, owner, date, rule, matched terms, evidence, what to verify, advisory note).
+`search_decisions(query)` returns the top decisions. Both are advisory: an agent can still ignore the warning.
+
+### Decision template
+
+```
+Title: DEC-<n>: <short title>   (optional: the page title is used if this line is missing)
+Status: ACTIVE | SUPERSEDED | UNDER_REVIEW | ARCHIVED
+Supersedes: DEC-<m>            (optional)
+Owner: <name>
+Date: YYYY-MM-DD
+Component: <area>
+Scope: <where it applies>
+Excludes: <comma list of out-of-scope uses>   (optional)
+Aliases: <comma list of other names>
+Chosen: <option>
+Rejected options:
+- <option> (<reason>)
+Constraints:
+- Must not <...>
+Context: <2-3 sentences>
+```
+
+The Confluence page title is used as the decision's title when the body has no `Title:` line, and it must still look like `DEC-<n>: <short title>` or the page is flagged malformed.
+
+This project's own design decisions are written in this template in `docs/decisions/`, so Decision Guard checks its own development.
+
+## Evaluation
 
 Two runs, each the first and only run of its set (`eval/HOLDOUT_LOG.md`). The raw fractions are the result:
 
@@ -54,128 +164,6 @@ The dev set is the tuning set, so dev numbers are a regression check and not a c
 - The matcher takes under 0.1 ms at p50 and p95 (pure engine, no network). Exact figures are in `eval/RESULTS.md`.
 - 61 labelled tickets (41 dev, 20 holdout) is a regression and adversarial set, not proof of production accuracy. The blind set adds 30 more, run once. Full details are in `eval/RESULTS.md`.
 
-## How it decides
-
-BM25 retrieves the top 3 candidate decisions. Explicit rules then decide, in order:
-
-1. Proposes a rejected option, within scope → **CONTRADICTS**
-2. Moves away from the chosen option → **CONTRADICTS**
-3. Breaks a "must not" constraint → **CONTRADICTS**
-4. Re-opens a settled choice → **ALREADY_DECIDED**
-5. Only shares the topic → **RELATED** (shown quietly, never an alert)
-
-Superseded decisions never alert, and decisions under review never alert. An LLM never decides whether a conflict fires. See `ARCHITECTURE.md`.
-
-## How the engine reads intent
-
-Each decision becomes a weighted BM25 document, with title, aliases and the chosen option counted more than context, and a ticket is lowercased, stripped of apostrophe suffixes, stemmed lightly, and has a few multi-word phrases and synonyms folded together ("self-hosted", "speech to text"). BM25 retrieves the top 3 candidate decisions, plus any decision whose uniquely identifying option words the ticket uses. Each candidate then goes through the rules in order: a proposed rejected option, a move away from the chosen option, a broken "must not" constraint, and, for the top candidate only, re-opening a settled choice. Direction comes from cue words: "switch", "adopt" and "add" read as moving toward something, "migrate off", "remove" and "stop using" as moving away, and "explain" or "document" mark a mention that never alerts, while "evaluate", "compare" and "alternatives" mark re-opening. A decision's `Excludes` list is its scope guard: if the ticket uses an excluded term, a rejected-option hit drops to RELATED and stays quiet (MongoDB for analytics events, for example). SUPERSEDED and ARCHIVED decisions are not indexed, because their chosen and rejected options are history and would alert against the decision that replaced them (Polly was chosen in the superseded DEC-9 and rejected in the active DEC-10); a decision is superseded only when its page says so, never by date. UNDER_REVIEW decisions are indexed so they can show as RELATED, but they never alert, since a decision the team is already reconsidering should not block work. It reads words, not meaning, so paraphrases with no shared identifying terms are missed (see Limits).
-
-## Request flow
-
-```
-Confluence page labelled "decision" ─ created/updated event ─▶ indexer (parse, never alert from a malformed page)
-   ▶ Forge KVS (parsed decisions, per-page status)
-   ▶ engine: normalise ▶ BM25 top 3 ▶ explicit rules ▶ Precedent Receipt
-   ▶ surfaces: rovo:mcp tools (any MCP-compatible agent, Rovo Dev) · Rovo agent · Jira issue panel
-   ▶ audit log (no ticket text) ▶ drift signal
-```
-
-One engine, two surfaces. The same receipt reaches a coding agent and a person. Details in `ARCHITECTURE.md`.
-
-**Drift signal.** If a decision has been contradicted by 3 or more distinct issues or checks in 30 days,
-the receipt adds "This decision has been contradicted N times in 30 days. Owner review suggested." It is
-computed from the audit log, one count per issue, with no extra UI and no notifications.
-
-## Permissions and privacy
-
-What is stored, for how long, and what is not: see [PRIVACY.md](PRIVACY.md). The index page lists only the decision pages the viewer can open, and only Jira site admins can re-index.
-
-- **Read-only scopes:** `read:jira-work`, `read:confluence-content.all`, `read:confluence-content.summary`,
-  `read:page:confluence`, `read:label:confluence`, `read:confluence-space.summary` (Forge requires it for label events), `search:confluence`, plus `storage:app`. The app never writes to Jira or Confluence.
-- **Restricted decisions:** the panel and both MCP tools check, as the calling user, whether they can open the decision page.
-  If they can't, the receipt shows only "A restricted decision may apply. Ask the decision owner." No title, owner or evidence.
-  `search_decisions` ranks every match, drops the ones the user can't open, then returns the first 3, so a restricted decision neither appears nor shortens the list. If the permission check fails for any reason, it fails closed.
-- **Audit log:** issue key (or a hash for MCP checks), decision id, rule, class, matcher version, time. Never ticket text.
-- **Decision text is data:** capped, sanitised and flagged if it reads like an instruction. The LLM explains receipts; it never decides conflicts.
-
-## Sample mode
-
-When no real decision is indexed, the engine runs on the bundled seed decisions (`seed/decisions`, mirrored into
-`src/sample/` for the Forge bundle: `npm run gen:sample`). Everything is labelled: a panel banner ("Sample decisions:
-add Confluence pages labelled 'decision' to use your own"), a "Sample" tag on every receipt, "(sample)" on the
-lozenge, `sample: true` in agent output, and decision links that open the decision's own file in `seed/decisions` in this repo. Sample checks
-are not written to the audit log, so they never feed the drift signal. As soon as one real decision is indexed,
-samples are gone. A page that only parses as malformed does not count as a real decision.
-It needs no extra scopes and no Confluence content.
-
-## Freshness and timing
-
-- The panel footer and the index page show "Decisions last synced N min ago", or the failure reason if the last sync failed.
-- Each check logs one JSON line (`dg.check`: total, storage and Atlassian API ms, cache hit or miss; no ticket text).
-  Storage and API figures are sums of call durations, so overlapping calls can exceed the total.
-  Read p50 and p95 with `cd forge-app && forge logs -e production --since 1d -n 1000 | node ../scripts/log-stats.js`.
-
-## Use it from a coding agent (MCP)
-
-1. Install the app on your site (`forge install`, see below), then in Atlassian Administration open
-   *Apps > Sites > your site > Connected apps > Decision Guard* and turn on `check_change` and `search_decisions`.
-2. Add the server (the id is the UUID in `forge-app/manifest.yml` `app.id`):
-   ```
-   <your-agent> mcp add --transport http decision-guard https://mcp.atlassian.com/forge/<app-id>
-   ```
-3. Connect the server from your agent's MCP settings and approve the OAuth consent for your site.
-4. `AGENTS.md` in this repo tells agents to call `check_change` with their plan before editing, and to stop and report a CONTRADICTS receipt (for ALREADY_DECIDED it confirms compliance and continues).
-   Copy its "Decision checks" section into your own repo.
-
-Tools: `check_change(text)` returns the receipt (class, decision id, title, link, owner, date, rule, matched terms, evidence, what to verify, advisory note).
-`search_decisions(query)` returns the top decisions. Both are advisory: an agent can still ignore the warning.
-
-## Deploy
-
-```
-cd forge-app
-forge lint
-forge deploy --non-interactive -e production
-forge install --non-interactive --site <site>.atlassian.net --product jira --environment production
-forge install --non-interactive --site <site>.atlassian.net --product confluence --environment production
-node ../scripts/seed.js    # optional: demo decisions and Jira tickets (needs .env, see .env.example)
-```
-
-Decision pages need the label `decision` and the template below. For other sites, create an installation link in the
-developer console under Distribution.
-
-## Run it
-
-```
-npm test          # unit tests, plus test_claims: README numbers must match eval/
-npm run eval      # dev + holdout, writes eval/RESULTS.md, fails if dev precision < 0.9
-npm run eval:dev  # dev only, for tuning
-```
-
-## Decision template
-
-```
-Title: DEC-<n>: <short title>   (optional: the page title is used if this line is missing)
-Status: ACTIVE | SUPERSEDED | UNDER_REVIEW | ARCHIVED
-Supersedes: DEC-<m>            (optional)
-Owner: <name>
-Date: YYYY-MM-DD
-Component: <area>
-Scope: <where it applies>
-Excludes: <comma list of out-of-scope uses>   (optional)
-Aliases: <comma list of other names>
-Chosen: <option>
-Rejected options:
-- <option> (<reason>)
-Constraints:
-- Must not <...>
-Context: <2-3 sentences>
-```
-
-The Confluence page title is used as the decision's title when the body has no `Title:` line, and it must still look like `DEC-<n>: <short title>` or the page is flagged malformed.
-
-This project's own design decisions are written in this template in `docs/decisions/`, so Decision Guard checks its own development.
-
 ## Engineering trade-offs
 
 **Rules over an LLM classifier (DEC-101).** Every alert can say which rule fired and runs in CI, but we gave up paraphrase recall: 3 of 13 holdout conflicts were missed, all paraphrases with no shared identifying words. Embeddings are the planned retrieval upgrade; the rules stay.
@@ -190,6 +178,11 @@ This project's own design decisions are written in this template in `docs/decisi
 
 **KVS instead of an external database.** Nothing leaves Atlassian's infrastructure, there is no service to secure, and uninstalling removes the storage. We gave up query power: the whole index is read from KVS when a container starts and after any index change, which is the limit in [Scale](#scale).
 
+## Scale
+
+On 10,000 synthetic decisions the matcher is not the limit: building the engine takes about 430 ms, a `check_change` about 3 ms at p95, and heap is about 40 MB. A receipt cache hit costs 2 KVS calls at any size, down from 202 at 10,000 decisions, and a miss with the engine already held costs 5. The cost that remains is loading the index from KVS on a cold start or after an index change: 200 round trips, about 40 s (estimated from the app's own log timings), against a 25 s UI limit, reached at about 6,300 decisions.
+The rebuild is resumable: a first build of 10,000 pages takes about 2.5 hours across 50 invocations, an unchanged run fetches 0 page bodies, and one edited page fetches 1. Memory (256 MB configured) is reached at about 42,000 decisions. Everything is synthetic and linearly extrapolated; figures are rounded and checked against `eval/bench-results.json` within 20% (call and invocation counts exactly). See [eval/BENCHMARK.md](eval/BENCHMARK.md) for the tables, the sources for each limit, and the fixes still not built.
+
 ## Security model
 
 - **asUser and asApp.** `asApp` is used to index (read decision pages, labels and the label search) and for the issue-status lozenge, which has no user. `asUser` is used for everything a person sees: reading the issue in the panel, the per-view check that the user can open a decision page (also for both agent tools), the index page's row filter, and the site-admin check.
@@ -197,11 +190,6 @@ This project's own design decisions are written in this template in `docs/decisi
 - **Untrusted text.** Decision text is sanitised before it is shown in a receipt (control characters removed, length capped, flagged if it reads like an instruction). Ticket text is only tokenised; it is never echoed except as alphanumeric matched terms. Tool input is capped at 4000 characters.
 - **What is stored:** a hash of the ticket text and the matched terms (a few of its words), never the ticket text itself, and the parsed decision fields. Details, retention and the Owner field are in [PRIVACY.md](PRIVACY.md).
 - **Index page:** rows are limited to decision pages the viewer can open, counts are numbers only, and only Jira site admins can Re-index.
-
-## Scale
-
-On 10,000 synthetic decisions the matcher is not the limit: building the engine takes about 430 ms, a `check_change` about 3 ms at p95, and heap is about 40 MB. A receipt cache hit costs 2 KVS calls at any size, down from 202 at 10,000 decisions, and a miss with the engine already held costs 5. The cost that remains is loading the index from KVS on a cold start or after an index change: 200 round trips, about 40 s (estimated from the app's own log timings), against a 25 s UI limit, reached at about 6,300 decisions.
-The rebuild is resumable: a first build of 10,000 pages takes about 2.5 hours across 50 invocations, an unchanged run fetches 0 page bodies, and one edited page fetches 1. Memory (256 MB configured) is reached at about 42,000 decisions. Everything is synthetic and linearly extrapolated; figures are rounded and checked against `eval/bench-results.json` within 20% (call and invocation counts exactly). See [eval/BENCHMARK.md](eval/BENCHMARK.md) for the tables, the sources for each limit, and the fixes still not built.
 
 ## Decision Guard checked its own change
 
@@ -272,3 +260,26 @@ Bugs found by running the product, each fixed with a regression test.
 - Scale: the index is loaded from KVS when a container starts and after any index change (200 round trips at 10,000 decisions), which breaks the 25 s UI limit at about 6,300 decisions; the fix (a pre-built index in chunks) is named in `eval/BENCHMARK.md` and not built. The KVS query page size is our own 50; the platform maximum is not documented on the limits page.
 - The benchmark is synthetic and its KVS timings are estimated from the app's own logs on a 15-record install, so they are a lower bound.
 - The re-decide reminder (ALREADY_DECIDED) can fire on a single weak shared term, for example the word "output" matching a text-to-speech decision. That is why it reminds and does not block: confirm the plan complies and continue.
+
+## Development
+
+```
+npm test          # unit tests, plus test_claims: README numbers must match eval/
+npm run bench     # scale benchmark, writes eval/bench-results.json and eval/BENCHMARK.md
+npm run eval:blind  # the blind set (spent: run once, see eval/HOLDOUT_LOG.md)
+npm run gen:sample  # mirror seed/decisions into src/sample/
+npm run eval      # dev + holdout, writes eval/RESULTS.md, fails if dev precision < 0.9
+npm run eval:dev  # dev only, for tuning
+```
+
+```
+cd forge-app
+forge lint
+forge deploy --non-interactive -e production
+forge install --non-interactive --site <site>.atlassian.net --product jira --environment production
+forge install --non-interactive --site <site>.atlassian.net --product confluence --environment production
+node ../scripts/seed.js    # optional: demo decisions and Jira tickets (needs .env, see .env.example)
+```
+
+Decision pages need the label `decision` and the template below. For other sites, create an installation link in the
+developer console under Distribution.

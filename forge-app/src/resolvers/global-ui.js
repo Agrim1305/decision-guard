@@ -1,3 +1,4 @@
+// Index page resolver: status, re-index (admins only).
 import Resolver from '@forge/resolver';
 import { indexView, requestReindex, ensureIndexed, isSiteAdmin } from '../lib/index-store.js';
 
