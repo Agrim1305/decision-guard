@@ -8,9 +8,13 @@ import { readableTime } from '../../../../src/check/freshness.js';
 import { visibleMarks } from '../../../../src/check/overview.js';
 
 const panel = xcss({ borderColor: 'color.border', borderStyle: 'solid', borderWidth: 'border.width', borderRadius: 'border.radius.200', padding: 'space.200' });
-const left = xcss({ borderColor: 'color.border', borderStyle: 'solid', borderWidth: 'border.width', borderRadius: 'border.radius.200', padding: 'space.200', width: '64%', minWidth: 'size.1000' });
-const right = xcss({ borderColor: 'color.border', borderStyle: 'solid', borderWidth: 'border.width', borderRadius: 'border.radius.200', padding: 'space.200', width: '32%', minWidth: 'size.1000' });
+const left = xcss({ borderColor: 'color.border', borderStyle: 'solid', borderWidth: 'border.width', borderRadius: 'border.radius.200', padding: 'space.200', width: '62%', minWidth: '480px' });
+const right = xcss({ borderColor: 'color.border', borderStyle: 'solid', borderWidth: 'border.width', borderRadius: 'border.radius.200', padding: 'space.200', width: '30%', minWidth: '280px', maxWidth: '360px' });
 const rowBox = xcss({ borderColor: 'color.border', borderStyle: 'solid', borderWidth: 'border.width', borderRadius: 'border.radius', padding: 'space.150' });
+const DOT = { red: 'color.background.accent.red.bolder', green: 'color.background.accent.green.bolder', purple: 'color.background.accent.purple.bolder', grey: 'color.background.accent.gray.bolder' };
+const dot = (c) => xcss({ width: 'size.100', height: 'size.100', borderRadius: 'border.radius.circle', backgroundColor: DOT[c] });
+const VERDICT_DOT = { outdated: 'red', followed: 'green', exception: 'purple', notReviewed: 'grey' };
+const VERDICT_HEX = { Outdated: '#C9372C', 'Still valid': '#22A06B', 'Approved exception': '#8270DB', 'Not reviewed': '#B3B9C4' };
 
 const LABEL = { outdated: 'Outdated', followed: 'Still valid', exception: 'Approved exception', notReviewed: 'Not reviewed yet' };
 const BY_LABEL = { Outdated: 'outdated', 'Still valid': 'followed', 'Approved exception': 'exception', 'Not reviewed': 'notReviewed' };
@@ -26,7 +30,7 @@ const STEPS = [
 const FILTERS = [['all', 'All'], ['pressure', 'Under pressure'], ['inactive', 'Superseded or under review']];
 const rel = (iso) => readableTime(iso).split(' (')[0];
 const Muted = ({ children }) => <Text color="color.text.subtle">{children}</Text>;
-const Row = ({ label, value }) => <Inline spread="space-between"><Muted>{label}</Muted><Text weight="bold">{String(value)}</Text></Inline>;
+const Row = ({ label, value }) => <Inline spread="space-between" alignBlock="center"><Muted>{label}</Muted><Text weight="bold">{String(value)}</Text></Inline>;
 
 const Chip = ({ m, type }) => {
   const k = m.verdict || 'notReviewed';
@@ -43,28 +47,29 @@ const Attention = ({ s, types, visibleKeys, openDraft, setOpenDraft }) => {
   if (!s.pressure.length) return <Muted>No decision was challenged in the last 30 days. When a Jira ticket conflicts with one, it appears here.</Muted>;
   const ownerOf = (p) => s.rows.find((r) => r.url && r.url === p.url)?.owner || null;
   return (
-    <Stack space="space.150">
+    <Stack space="space.100">
       {s.pressure.map((p) => {
         const out = p.reviews.outdated;
-        const sentence = `${p.conflicts ? `Challenged ${p.conflicts} time${p.conflicts === 1 ? '' : 's'} this month.` : 'No new conflicts this month.'}${out ? ` ${out} reviewer${out === 1 ? '' : 's'} said it looks out of date.` : ' Not reviewed yet.'}`;
+        const owner = ownerOf(p);
+        const sentence = `${p.conflicts ? `Challenged ${p.conflicts} time${p.conflicts === 1 ? '' : 's'} this month.` : 'No new conflicts this month.'}${out ? ` ${out} reviewer${out === 1 ? '' : 's'} said it looks out of date.` : ' Not reviewed yet.'}${owner ? ` Owner: ${owner.replace(/\.$/, '')}.` : ''}`;
         const revisit = p.signal === 'Revisit';
         const chips = visibleMarks(p.marks || [], visibleKeys);
-        const owner = ownerOf(p);
+        const title = `${p.id} ${p.title}`;
         return (
           <Box key={p.id} xcss={rowBox}>
-            <Stack space="space.100">
-              <Inline spread="space-between" alignBlock="start" shouldWrap space="space.150">
-                <Stack space="space.050">
-                  {p.url ? <Link href={p.url} openNewTab><Text weight="bold">{`${p.id} ${p.title}`}</Text></Link> : <Text weight="bold">{`${p.id} ${p.title}`}</Text>}
-                  <Muted>{sentence}</Muted>
-                  {owner && <Muted>{`Owner ${owner.replace(/\.$/, '')}`}</Muted>}
-                </Stack>
-                <Stack space="space.100" alignInline="end">
+            <Stack space="space.050">
+              <Inline spread="space-between" alignBlock="center" shouldWrap>
+                {p.url ? <Link href={p.url} openNewTab>{title}</Link> : <Text weight="bold">{title}</Text>}
+                <Inline space="space.075" alignBlock="center">
+                  <Box xcss={dot(revisit ? 'red' : 'grey')} />
                   {revisit ? <Text color="color.text.danger" weight="bold">Likely out of date</Text> : <Muted>Waiting for review</Muted>}
-                  {revisit && p.draft && <Button appearance="primary" onClick={() => setOpenDraft(openDraft === p.id ? null : p.id)}>{openDraft === p.id ? 'Hide draft' : 'Draft replacement'}</Button>}
-                </Stack>
+                </Inline>
               </Inline>
-              {chips.length > 0 && <Inline space="space.200" shouldWrap>{chips.map((m) => <Chip key={m.key} m={m} type={types[m.key]} />)}</Inline>}
+              <Muted>{sentence}</Muted>
+              <Inline spread="space-between" alignBlock="center" shouldWrap>
+                <Inline space="space.200" shouldWrap>{chips.map((m) => <Chip key={m.key} m={m} type={types[m.key]} />)}</Inline>
+                {revisit && p.draft && <Button appearance="primary" onClick={() => setOpenDraft(openDraft === p.id ? null : p.id)}>{openDraft === p.id ? 'Hide draft' : 'Draft replacement'}</Button>}
+              </Inline>
               {openDraft === p.id && p.draft && (
                 <Stack space="space.100">
                   <Muted>Paste into a new Confluence page, fill in the placeholders, and add the label "decision". Nothing has been written. Select the text to copy it.</Muted>
@@ -114,13 +119,25 @@ const Summary = ({ s, pick, setPick }) => {
       : c.outdated ? `${c.outdated} of ${n} alerts were judged out of date. Those decisions may need updating.` : 'No alert has been judged out of date.';
   return (
     <Stack space="space.150">
-      <Row label="Decisions tracked" value={h.decisions.value} />
-      <Row label="Under pressure" value={withAlerts} />
-      <Row label="Alerts (last 30 days)" value={h.alerts} />
-      <Row label="Alerts reviewed" value={h.alerts ? `${reviewed} of ${h.alerts}` : '0'} />
-      {parts.length > 0 && <DonutChart data={parts} colorAccessor="label" valueAccessor="value" labelAccessor="label" height={170} hideMenu />}
       <Stack space="space.050">
-        {KEYS.map((k) => <Inline key={k} spread="space-between"><Button appearance="subtle" spacing="compact" onClick={() => setPick(pick === k ? null : k)}>{`${pick === k ? '> ' : ''}${LABEL[k]}`}</Button><Text weight="bold">{String(c[k])}</Text></Inline>)}
+        <Row label="Decisions tracked" value={h.decisions.value} />
+        <Row label="Under pressure" value={withAlerts} />
+        <Row label="Alerts (last 30 days)" value={h.alerts} />
+        <Row label="Alerts reviewed" value={h.alerts ? `${reviewed} of ${h.alerts}` : '0'} />
+      </Stack>
+      {parts.length > 0 && (
+        <Stack space="space.050">
+          <Text weight="bold">{`${n} alerts`}</Text>
+          <DonutChart data={parts} colorAccessor="label" valueAccessor="value" labelAccessor="label" colorPalette={parts.map((d) => ({ key: d.label, value: VERDICT_HEX[d.label] }))} showBorder={false} hideMenu height={140} />
+        </Stack>
+      )}
+      <Stack space="space.050">
+        {KEYS.map((k) => (
+          <Inline key={k} spread="space-between" alignBlock="center">
+            <Inline space="space.100" alignBlock="center"><Box xcss={dot(VERDICT_DOT[k])} /><Button appearance="subtle" spacing="compact" onClick={() => setPick(pick === k ? null : k)}>{`${pick === k ? '> ' : ''}${LABEL[k]}`}</Button></Inline>
+            <Text weight="bold">{String(c[k])}</Text>
+          </Inline>
+        ))}
       </Stack>
       <Muted>{say}</Muted>
     </Stack>
@@ -205,7 +222,7 @@ export const IndexBody = () => {
       {s.sample && <SectionMessage appearance="information"><Text>{s.banner}</Text></SectionMessage>}
       {s.unchecked ? <Text>Could not check your Confluence permissions, so no decisions are listed. Try Refresh.</Text> : (
         <>
-          <Inline space="space.200" alignBlock="stretch" shouldWrap>
+          <Inline space="space.200" alignBlock="start" shouldWrap>
             <Box xcss={left}>
               <Stack space="space.150">
                 <Heading size="small">{setupNeeded ? 'How Decision Guard works' : 'Needs attention'}</Heading>
