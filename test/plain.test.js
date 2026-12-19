@@ -1,0 +1,191 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { agentCheck, panelView, lozenge, RECEIPT_VERSION } from '../src/check/service.js';
+import { summarize, niceDate, alertLabel } from '../src/check/summary.js';
+import { saveReview, undoReview, reviewFor, CHOICES } from '../src/check/review.js';
+import { revisitList, onlyVisible, nextDecisionNumber, draftReplacement } from '../src/check/revisit.js';
+import { validateDecisionText } from '../src/check/validate.js';
+import { makeStore, makeDeps, okRecord, seedDecisions } from './helpers.js';
+
+const real = (ns) => ns.map((n) => okRecord(seedDecisions()[n - 1], `p${n}`));
+const check = (text, records) => agentCheck(makeDeps(makeStore(records), { text }), text);
+
+// ---- 1. plain-English summaries ----
+test('summary: rejected option names what the team chose instead, with date, reason and owner', async () => {
+  const r = await check('Switch STT to self-hosted Whisper', real([1, 3, 6]));
+  assert.equal(r.rule, 'rejected-option');
+  assert.match(r.summary, /^This work goes against a team decision\. On \d{1,2} \w{3} \d{4} the team chose Deepgram streaming API instead of Self-hosted Whisper \(.+\)\. .+ made this call, so check with them before starting\.$/);
+  assert.equal(r.classification, 'CONTRADICTS');
+});
+
+test('summary: constraint and already-decided read differently, from real receipts', async () => {
+  const records = real([1, 2, 3, 4, 6, 7]);
+  const con = await check('Record meetings automatically without asking participants', records);
+  assert.equal(con.rule, 'constraint');
+  assert.match(con.summary, /^This work breaks a rule in a team decision\. DEC-7 says: Must not .+\. .+ made this call, so check with them before starting\.$/);
+  const dec = await check('Evaluate alternative speech-to-text vendors', records);
+  assert.equal(dec.classification, 'ALREADY_DECIDED');
+  assert.match(dec.summary, /^This was already decided\. On .+ the team chose Deepgram streaming API\. Reuse that decision, or check with .+ before reopening it\.$/);
+});
+
+test('summary: reverses-chosen says the work moves away from the decision', () => {
+  const view = { classification: 'CONTRADICTS', rule: 'reverses-chosen', evidence: 'Chosen option: Sentry with structured JSON logs', decision: { id: 'DEC-8', owner: 'Lee K.', date: '2026-09-10', chosen: 'Sentry with structured JSON logs' } };
+  assert.equal(summarize(view), 'This work moves away from a team decision. On 10 Sep 2026 the team chose Sentry with structured JSON logs. Lee K. made this call, so check with them before starting.');
+  assert.match(summarize(view, true), /^This work moves away from a sample decision\. On 10 Sep 2026 the sample decision chose/);
+});
+
+test('summary: constraint sentence quotes the rule (built from the receipt fields)', () => {
+  const view = { classification: 'CONTRADICTS', rule: 'constraint', evidence: 'Constraint: Must not store raw audio for more than 30 days', decision: { id: 'DEC-7', owner: 'Sam T.', date: '2026-09-02', chosen: 'x' } };
+  assert.equal(summarize(view), 'This work breaks a rule in a team decision. DEC-7 says: Must not store raw audio for more than 30 days. Sam T. made this call, so check with them before starting.');
+});
+
+test('summary: sample mode says sample decision, never "team decision" or "the team"', async () => {
+  const r = await check('Switch STT to self-hosted Whisper', []);
+  assert.equal(r.sample, true);
+  assert.match(r.summary, /^This work goes against a sample decision\. On .+ the sample decision chose Deepgram/);
+  assert.equal(/team/i.test(r.summary.replace(/Priya N\./, '')), false, r.summary);
+  const dec = await check('Evaluate alternative speech-to-text vendors', []);
+  assert.match(dec.summary, /sample decision chose/);
+});
+
+test('summary: field names kept, labels and dates are plain', () => {
+  assert.equal(niceDate('2026-08-28'), '28 Aug 2026');
+  assert.equal(niceDate(''), '');
+  assert.equal(alertLabel('CONTRADICTS'), 'Goes against a team decision');
+  assert.equal(alertLabel('ALREADY_DECIDED'), 'Already decided');
+  assert.equal(summarize({ classification: 'CONTRADICTS', rule: 'rejected-option', evidence: 'x', decision: { id: 'D', chosen: 'A', owner: 'Unknown' } }), 'This work goes against a team decision. The team chose A. Check with the decision owner before starting.');
+  assert.ok(RECEIPT_VERSION >= 6, 'cached receipts from before the summary must not be reused');
+});
+
+test('the panel view and the agent output carry the same summary, and classification fields are unchanged', async () => {
+  const records = real([1, 3, 6]);
+  const text = 'Switch STT to self-hosted Whisper';
+  const panel = await panelView(makeDeps(makeStore(records), { text }), { issueId: '1', issueKey: 'X-1' });
+  const agent = await agentCheck(makeDeps(makeStore(records), { text }), text);
+  assert.equal(panel.summary, agent.summary);
+  assert.equal(agent.classification, 'CONTRADICTS');
+  assert.equal(agent.state, 'review');
+});
+
+// ---- 2. mark reviewed ----
+const memKv = () => { const m = new Map(); return { m, get: async (k) => m.get(k), set: async (k, v) => { m.set(k, v); }, del: async (k) => { m.delete(k); } }; };
+
+test('review: saved with who, choice and when; undo removes it; bad input is refused', async () => {
+  const kv = memKv();
+  const ok = await saveReview(kv, { issueKey: 'VOX-1', decisionId: 'DEC-1', accountId: 'acc-1', choice: 'exception', now: 1000 });
+  assert.equal(ok.ok, true);
+  assert.deepEqual(await kv.get('review:VOX-1:DEC-1'), { accountId: 'acc-1', choice: 'exception', at: 1000 });
+  assert.equal((await reviewFor(kv, 'VOX-1', 'DEC-1')).label, 'Approved exception');
+  assert.equal((await saveReview(kv, { issueKey: 'VOX-1', decisionId: 'DEC-1', accountId: 'a', choice: 'nope', now: 1 })).ok, false);
+  assert.equal((await saveReview(kv, { issueKey: '../x', decisionId: 'DEC-1', accountId: 'a', choice: 'followed', now: 1 })).ok, false);
+  assert.equal((await saveReview(kv, { issueKey: 'VOX-1', decisionId: 'DEC-1', accountId: '', choice: 'followed', now: 1 })).ok, false);
+  await undoReview(kv, { issueKey: 'VOX-1', decisionId: 'DEC-1' });
+  assert.equal(await reviewFor(kv, 'VOX-1', 'DEC-1'), null);
+  assert.deepEqual(Object.values(CHOICES), ["Still valid, we'll follow it", 'Approved exception', 'Decision looks outdated']);
+});
+
+test('a reviewed alert comes back with its review and a "Reviewed" lozenge; undo restores the alert; samples are not reviewed', async () => {
+  const kv = memKv();
+  const records = real([1, 3, 6]);
+  const deps = () => ({ ...makeDeps(makeStore(records), { text: 'Switch STT to self-hosted Whisper' }), reviewFor: (k, d) => reviewFor(kv, k, d) });
+  const args = { issueId: '1', issueKey: 'VOX-1' };
+  assert.equal((await panelView(deps(), args)).review, undefined);
+  await saveReview(kv, { issueKey: 'VOX-1', decisionId: 'DEC-1', accountId: 'acc-9', choice: 'followed', now: 5 });
+  const v = await panelView(deps(), args);
+  assert.equal(v.review.accountId, 'acc-9');
+  assert.equal(v.status.value.label, 'Reviewed');
+  assert.equal((await lozenge(deps(), args)).value.label, 'Reviewed');
+  await undoReview(kv, { issueKey: 'VOX-1', decisionId: 'DEC-1' });
+  assert.equal((await panelView(deps(), args)).review, undefined);
+  assert.equal((await lozenge(deps(), args)).value.label, 'Review suggested');
+  const sampleDeps = { ...makeDeps(makeStore([]), { text: 'Switch STT to self-hosted Whisper' }), reviewFor: async () => ({ choice: 'followed', accountId: 'x', at: 1 }) };
+  assert.equal((await panelView(sampleDeps, args)).review, undefined);
+});
+
+// ---- 3 + 4. revisit and draft ----
+const now = Date.parse('2026-12-18T12:00:00Z');
+const aud = (issueKey, decisionId, daysAgo, over = {}) => ({ issueKey, decisionId, classification: 'CONTRADICTS', at: now - daysAgo * 86400000, ...over });
+const rv = (issue, dec, choice) => ({ key: `review:${issue}:${dec}`, choice });
+
+test('revisit: ranked by challenges in 30 days, review counts by choice, highlight at 2 "outdated"', () => {
+  const audit = [aud('V-1', 'DEC-1', 1), aud('V-2', 'DEC-1', 2), aud('V-3', 'DEC-1', 3), aud('V-4', 'DEC-1', 4), aud('V-5', 'DEC-3', 1), aud('V-6', 'DEC-3', 40), aud('V-7', 'DEC-3', 2, { classification: 'NO_MATCH' })];
+  const reviews = [rv('V-1', 'DEC-1', 'outdated'), rv('V-2', 'DEC-1', 'outdated'), rv('V-3', 'DEC-1', 'followed'), rv('V-5', 'DEC-3', 'outdated')];
+  const list = revisitList({ audit, reviews, now });
+  assert.deepEqual(list.map((x) => x.id), ['DEC-1', 'DEC-3']);
+  assert.equal(list[0].sentence, 'DEC-1 was challenged 4 times this month; 2 reviewers said it looks outdated. Worth revisiting.');
+  assert.equal(list[0].highlight, true);
+  assert.deepEqual(list[0].reviews, { followed: 1, exception: 0, outdated: 2 });
+  assert.equal(list[1].sentence, 'DEC-3 was challenged 1 time this month; 1 reviewer said it looks outdated.');
+  assert.equal(list[1].highlight, false);
+  assert.deepEqual(revisitList({ audit: [], reviews: [], now }), [], 'empty: nothing under pressure');
+});
+
+test('revisit: a decision the viewer cannot open is not listed; a failed permission search lists nothing', () => {
+  const list = revisitList({ audit: [aud('V-1', 'DEC-1', 1), aud('V-2', 'DEC-3', 1)], reviews: [], now });
+  const pageIdOf = new Map([['DEC-1', 'p1'], ['DEC-3', 'p3']]);
+  assert.deepEqual(onlyVisible(list, pageIdOf, new Set(['p3'])).map((x) => x.id), ['DEC-3']);
+  assert.deepEqual(onlyVisible(list, pageIdOf, null), []);
+  assert.deepEqual(onlyVisible(list, new Map(), new Set(['p1', 'p3'])), []);
+});
+
+test('draft: next number, Supersedes, ticket keys and counts; Chosen is a placeholder unless every challenge named one option', () => {
+  const decision = seedDecisions()[0];
+  const base = { challenges: 2, tickets: ['VOX-1', 'VOX-11'], reviews: { followed: 1, exception: 0, outdated: 2 } };
+  assert.equal(nextDecisionNumber(['DEC-1', 'DEC-12', 'DEC-104']), 105);
+  const mixed = draftReplacement({ decision, item: { ...base, options: ['Whisper', 'Google STT'] }, nextNumber: 12, today: '2026-12-18' });
+  assert.match(mixed, /^Title: DEC-12: <short title for the replacement of DEC-1>\nStatus: ACTIVE\nSupersedes: DEC-1\n/m);
+  assert.match(mixed, /Chosen: <the option the team now chooses>/);
+  assert.match(mixed, /Context: DEC-1 was challenged 2 times in 30 days by VOX-1, VOX-11\. Reviews: 2 said it looks outdated, 0 approved an exception, 1 said it is still valid\./);
+  const shared = draftReplacement({ decision, item: { ...base, options: ['Whisper', 'Whisper'] }, nextNumber: 12, today: '2026-12-18' });
+  assert.match(shared, /^Chosen: Whisper$/m);
+  assert.match(shared, /^Date: 2026-12-18$/m);
+});
+
+// ---- 5. validate_decision ----
+const GOOD = `Title: DEC-12: Mobile app framework
+Status: ACTIVE
+Owner: Agrim Sharma
+Date: 2026-12-18
+Component: Mobile app
+Scope: iOS and Android client
+Chosen: React Native
+Rejected options:
+- Flutter (no Dart experience on the team)
+Context: We share TypeScript with the web app.`;
+
+test('validate_decision: a complete draft is ok and returns the parsed fields', () => {
+  const r = validateDecisionText(GOOD);
+  assert.equal(r.ok, true);
+  assert.equal(r.fields.id, 'DEC-12');
+  assert.deepEqual(r.fields.rejected, [{ name: 'Flutter', reason: 'no Dart experience on the team' }]);
+  assert.match(r.nextStep, /label "decision"\. Nothing has been published\./);
+});
+
+test('validate_decision: a missing title is explained in plain English', () => {
+  const r = validateDecisionText(GOOD.replace(/^Title:.*\n/, ''));
+  assert.equal(r.ok, false);
+  assert.deepEqual(r.problems, ['The title is missing or wrong. Add a line "Title: DEC-<number>: <short title>".']);
+});
+
+test('validate_decision: missing rejected options, owner and date are each named; nothing is guessed', () => {
+  const r = validateDecisionText(GOOD.replace(/Rejected options:\n.*\n/, '').replace(/^Owner:.*\n/m, '').replace(/^Date:.*\n/m, ''));
+  assert.equal(r.ok, false);
+  assert.equal(r.problems.length, 3);
+  assert.match(r.problems.join('\n'), /No rejected options are listed/);
+  assert.match(r.problems.join('\n'), /The owner is missing\. Add "Owner: <name>" \(ask the author; do not guess\)/);
+  assert.match(r.problems.join('\n'), /The date is missing/);
+  const bad = validateDecisionText('Just some notes');
+  assert.equal(bad.ok, false);
+  assert.ok(bad.problems.every((p) => !/^Title must|^Component is|^Chosen is/.test(p)), 'raw parser messages are rewritten');
+});
+
+test('the agent prompt: summary first, validate_decision flow, never claims to publish, new starter', async () => {
+  const { readFileSync } = await import('node:fs');
+  const m = readFileSync(new URL('../forge-app/manifest.yml', import.meta.url), 'utf8');
+  assert.match(m, /open your answer with that sentence unchanged/);
+  assert.match(m, /call validate_decision, fix every issue it lists/);
+  assert.match(m, /Never say it was published, because you cannot publish/);
+  assert.match(m, /Never invent options, reasons, owners or dates/);
+  assert.match(m, /- Turn this meeting note into a decision/);
+  assert.match(m, /key: validate-decision\n\s+name: validate_decision\n\s+function: validate-decision-fn\n\s+actionVerb: GET/);
+});
