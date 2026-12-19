@@ -10,6 +10,8 @@ import { SAMPLE_BANNER } from '../../../src/sample/index.js';
 import { timed } from '../../../src/check/timing.js';
 import { buildRecord, failedRecord, isStale, pageKey, PARSER_VERSION, DECISION_LABEL, REBUILD_RETRY_MS, REBUILD_STALE_MS } from '../../../src/indexer/record.js';
 import { visiblePages, isAdminResponse } from '../../../src/indexer/visibility.js';
+import { listAudit, listReviews } from './review-store.js';
+import { revisitList, onlyVisible, nextDecisionNumber, draftReplacement } from '../../../src/check/revisit.js';
 import { runBatch, syncResult, ensureIndexedWith } from '../../../src/indexer/rebuild.js';
 import { VersionMap } from '../../../src/indexer/versions.js';
 
@@ -180,6 +182,7 @@ export async function indexStatus() {
     indexed: count('ok'), malformed: count('malformed'), failed: count('failed'),
     freshness: indexingLine(meta?.run, Date.now(), REBUILD_STALE_MS) || describeSync(syncOrBackfill(sync, meta)),
     sample: pickDecisions(records).sample, banner: SAMPLE_BANNER,
+    records,
     lastIndexedAt: records.map((r) => r.indexedAt).sort().pop() || null,
     rebuild: meta || null,
     pages: records.map((r) => ({ pageId: r.pageId, title: r.title, version: r.lastIndexedVersion, status: r.status, error: r.error, indexedAt: r.indexedAt })),
@@ -221,8 +224,17 @@ export async function isSiteAdmin() {
   }
 }
 
-// What the index page shows this viewer: numbers for everyone, rows only for pages they can open.
+// What the index page shows this viewer: numbers for everyone, rows and revisit items only for pages they can open.
 export async function indexView() {
-  const [status, visible, isAdmin] = await Promise.all([indexStatus(), visibleDecisionPageIds(), isSiteAdmin()]);
-  return { ...status, ...visiblePages(status.pages, visible), isAdmin };
+  const [status, visible, isAdmin, audit, reviews] = await Promise.all([indexStatus(), visibleDecisionPageIds(), isSiteAdmin(), listAudit(), listReviews()]);
+  const { records, ...rest } = status;
+  const pageIdOf = new Map(records.filter((r) => r.decision).map((r) => [r.decision.id, r.pageId]));
+  const byId = new Map(records.filter((r) => r.decision).map((r) => [r.decision.id, r.decision]));
+  const next = nextDecisionNumber([...byId.keys()]);
+  const today = new Date().toISOString().slice(0, 10);
+  const revisit = onlyVisible(revisitList({ audit, reviews }), pageIdOf, visible).map((item) => ({
+    id: item.id, sentence: item.sentence, highlight: item.highlight,
+    ...(item.highlight && { draft: draftReplacement({ decision: byId.get(item.id), item, nextNumber: next, today }) }),
+  }));
+  return { ...rest, ...visiblePages(rest.pages, visible), isAdmin, revisit };
 }

@@ -6,6 +6,9 @@ import { issueText } from '../../../src/jira/adf-text.js';
 import { panelView as panel, lozenge, agentCheck, agentSearch, makeIndexCache } from '../../../src/check/service.js';
 import { timed, setCache, measure } from '../../../src/check/timing.js';
 import { listRecords, ensureIndexed, readState } from './index-store.js';
+import { listAudit as recentAudit, kv as reviewKv } from './review-store.js';
+import { reviewFor } from '../../../src/check/review.js';
+import { rejectedOptionOf } from '../../../src/check/summary.js';
 
 const AUDIT_DAYS = 90;
 
@@ -25,23 +28,10 @@ async function writeAudit(issueKey, receipt) {
     classification: receipt.classification,
     decisionId: receipt.decision?.id || null,
     rule: receipt.rule || null,
+    option: rejectedOptionOf(receipt.evidence)?.name || null, // decision text, never ticket text
     candidates: receipt.candidates, // [{ id, score }]
     matcherVersion: receipt.matcherVersion,
   }, { ttl: { unit: 'DAYS', value: AUDIT_DAYS } }));
-}
-
-// Audit entries (they expire after 90 days; driftNote keeps only the last 30).
-async function recentAudit() {
-  const out = [];
-  let cursor;
-  do {
-    let q = kvs.query().where('key', WhereConditions.beginsWith('audit:')).limit(50);
-    if (cursor) q = q.cursor(cursor);
-    const res = await timed('storage', () => q.getMany());
-    out.push(...res.results.map((r) => r.value));
-    cursor = res.nextCursor;
-  } while (cursor);
-  return out;
 }
 
 // Can this user open the decision page? Fetched AS the user, so Confluence enforces its permissions.
@@ -62,7 +52,7 @@ const kv = {
 };
 // Module scope: survives across warm invocations of this function, rebuilt when meta:index changes.
 const index = makeIndexCache({ listRecords });
-const base = { kv, readState, index, canOpenPage, writeAudit, recentAudit, ensureIndexed, now: () => Date.now(), onCache: setCache };
+const base = { kv, readState, index, reviewFor: (issueKey, decisionId) => reviewFor(reviewKv, issueKey, decisionId), canOpenPage, writeAudit, recentAudit, ensureIndexed, now: () => Date.now(), onCache: setCache };
 const forUser = (who, issueKey) => ({ ...base, fetchText: fetchText(who, issueKey) });
 
 export const panelView = (args) => measure('panel', () => panel(forUser(api.asUser(), args.issueKey), args));
