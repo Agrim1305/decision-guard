@@ -9,9 +9,9 @@ import { visibleMarks } from '../../../../src/check/overview.js';
 
 const panel = xcss({ borderColor: 'color.border', borderStyle: 'solid', borderWidth: 'border.width', borderRadius: 'border.radius.200', padding: 'space.200' });
 const card = { borderColor: 'color.border', borderStyle: 'solid', borderWidth: 'border.width', borderRadius: 'border.radius.200', padding: 'space.200' };
-const wide = xcss({ ...card, width: '58%' });
-const narrow = xcss({ ...card, width: '42%' });
-const cell = xcss({ width: '50%' });
+const wide = xcss({ ...card, width: '64%' });
+const narrow = xcss({ ...card, width: '36%' });
+const statCard = xcss({ ...card, width: '25%' });
 const rowBox = xcss({ borderColor: 'color.border', borderStyle: 'solid', borderWidth: 'border.width', borderRadius: 'border.radius', padding: 'space.150' });
 const DOT = { red: 'color.background.accent.red.bolder', green: 'color.background.accent.green.bolder', purple: 'color.background.accent.purple.bolder', grey: 'color.background.accent.gray.bolder' };
 const dot = (c) => xcss({ width: 'size.100', height: 'size.100', borderRadius: 'border.radius.circle', backgroundColor: DOT[c] });
@@ -110,7 +110,7 @@ const Setup = ({ s }) => {
 
 const Stat = ({ value, label }) => (
   <Stack space="space.025">
-    <Heading size="medium">{String(value)}</Heading>
+    <Heading size="large">{String(value)}</Heading>
     <Muted>{label}</Muted>
   </Stack>
 );
@@ -119,12 +119,12 @@ const Overview = ({ s }) => {
   const h = s.health;
   const reviewed = Math.round(h.coverage.ratio * h.alerts);
   const withAlerts = s.rows.filter((r) => r.conflicts > 0 || r.reminders > 0).length; // decisions with at least one alert in 30 days
-  const cellOf = (value, label) => <Box xcss={cell}><Stat value={value} label={label} /></Box>;
+  const cellOf = (value, label) => <Box xcss={statCard}><Stat value={value} label={label} /></Box>;
   return (
-    <Stack space="space.300">
-      <Inline space="space.200">{cellOf(h.decisions.value, 'Decisions tracked')}{cellOf(withAlerts, 'Under pressure')}</Inline>
-      <Inline space="space.200">{cellOf(h.alerts, 'Alerts (30 days)')}{cellOf(h.alerts ? `${reviewed} of ${h.alerts}` : '0', 'Alerts reviewed')}</Inline>
-    </Stack>
+    <Inline space="space.200" alignBlock="stretch">
+      {cellOf(h.decisions.value, 'Decisions tracked')}{cellOf(withAlerts, 'Under pressure')}
+      {cellOf(h.alerts, 'Alerts (30 days)')}{cellOf(h.alerts ? `${reviewed} of ${h.alerts}` : '0', 'Alerts reviewed')}
+    </Inline>
   );
 };
 
@@ -134,12 +134,13 @@ const Reviewers = ({ s }) => {
   const n = KEYS.reduce((a, k) => a + c[k], 0);
   const parts = s.health.donut.filter((d) => d.value > 0).map((d) => ({ name: `${d.label} (${d.value})`, value: d.value, base: d.label }));
   const say = !n ? 'No alerts in the last 30 days, so there is nothing to review yet. When a ticket is flagged, reviewers choose a verdict on it.'
-    : c.outdated ? `${c.outdated} of ${n} alerts were judged out of date. Those decisions may need updating.` : 'No alert has been judged out of date.';
+    : c.outdated ? `${c.outdated} of ${n} alerts were judged out of date. Those decisions may need updating.`
+    : c.notReviewed === n ? `None of the ${n} alerts has been reviewed yet. Open a flagged ticket and choose a verdict.` : 'No alert has been judged out of date.';
   return (
-    <Inline space="space.300" alignBlock="center">
-      {parts.length > 0 && <DonutChart data={parts} colorAccessor="name" valueAccessor="value" labelAccessor="name" colorPalette={parts.map((d) => ({ key: d.name, value: VERDICT_HEX[d.base] }))} showBorder={false} hideMenu height={320} width={280} />}
-      <Stack space="space.100"><Text>{say}</Text></Stack>
-    </Inline>
+    <Stack space="space.200">
+      <Text>{say}</Text>
+      {parts.length > 0 && <Inline alignInline="center"><DonutChart data={parts} colorAccessor="name" valueAccessor="value" labelAccessor="name" colorPalette={parts.map((d) => ({ key: d.name, value: VERDICT_HEX[d.base] }))} showBorder={false} hideMenu height={240} width={220} /></Inline>}
+    </Stack>
   );
 };
 
@@ -189,7 +190,7 @@ export const IndexBody = () => {
   };
 
   if (!s) return <Text>Loading...</Text>;
-  const setupNeeded = s.health.decisions.value === '0' || REQUIRED.some(([id]) => !s.checklist.steps.find((x) => x.id === id)?.done);
+  const setupNeeded = String(s.health.decisions.value) === '0'; // only a site with no decisions sees the setup guide
   const needle = q.trim().toLowerCase();
   const list = s.rows.filter((r) => (filter === 'all' || (filter === 'pressure' && r.conflicts > 0) || (filter === 'inactive' && r.statusLabel !== 'Active'))
     && (!needle || `${r.title} ${r.owner || ''}`.toLowerCase().includes(needle)));
@@ -220,26 +221,21 @@ export const IndexBody = () => {
       {s.sample && <SectionMessage appearance="information"><Text>{s.banner}</Text></SectionMessage>}
       {s.unchecked ? <Text>Could not check your Confluence permissions, so no decisions are listed. Try Refresh.</Text> : (
         <>
-          <Inline space="space.200" alignBlock="stretch">
+          <Overview s={s} />
+          <Inline space="space.200" alignBlock="start">
             <Box xcss={wide}>
+              <Stack space="space.150">
+                <Heading size="small">{setupNeeded ? 'How Decision Guard works' : 'Needs attention'}</Heading>
+                {setupNeeded ? <Setup s={s} /> : <Attention s={s} types={types} visibleKeys={visibleKeys} openDraft={openDraft} setOpenDraft={setOpenDraft} />}
+              </Stack>
+            </Box>
+            <Box xcss={narrow}>
               <Stack space="space.150">
                 <Heading size="small">What reviewers said</Heading>
                 <Reviewers s={s} />
               </Stack>
             </Box>
-            <Box xcss={narrow}>
-              <Stack space="space.150">
-                <Heading size="small">Overview</Heading>
-                <Overview s={s} />
-              </Stack>
-            </Box>
           </Inline>
-          <Box xcss={panel}>
-            <Stack space="space.150">
-              <Heading size="small">{setupNeeded ? 'How Decision Guard works' : 'Needs attention'}</Heading>
-              {setupNeeded ? <Setup s={s} /> : <Attention s={s} types={types} visibleKeys={visibleKeys} openDraft={openDraft} setOpenDraft={setOpenDraft} />}
-            </Stack>
-          </Box>
           <Box xcss={panel}>
             <Stack space="space.150">
               <Heading size="small">All decisions</Heading>
