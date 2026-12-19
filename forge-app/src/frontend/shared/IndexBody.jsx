@@ -9,8 +9,8 @@ import { visibleMarks } from '../../../../src/check/overview.js';
 
 const panel = xcss({ borderColor: 'color.border', borderStyle: 'solid', borderWidth: 'border.width', borderRadius: 'border.radius.200', padding: 'space.200' });
 const card = { borderColor: 'color.border', borderStyle: 'solid', borderWidth: 'border.width', borderRadius: 'border.radius.200', padding: 'space.200' };
-const wide = xcss({ ...card, width: '60%', minWidth: '480px' });
-const narrow = xcss({ ...card, width: '40%', minWidth: '320px' });
+const wide = xcss({ ...card, width: '58%' });
+const narrow = xcss({ ...card, width: '42%' });
 const cell = xcss({ width: '50%' });
 const rowBox = xcss({ borderColor: 'color.border', borderStyle: 'solid', borderWidth: 'border.width', borderRadius: 'border.radius', padding: 'space.150' });
 const DOT = { red: 'color.background.accent.red.bolder', green: 'color.background.accent.green.bolder', purple: 'color.background.accent.purple.bolder', grey: 'color.background.accent.gray.bolder' };
@@ -121,7 +121,7 @@ const Overview = ({ s }) => {
   const withAlerts = s.rows.filter((r) => r.conflicts > 0 || r.reminders > 0).length; // decisions with at least one alert in 30 days
   const cellOf = (value, label) => <Box xcss={cell}><Stat value={value} label={label} /></Box>;
   return (
-    <Stack space="space.200">
+    <Stack space="space.300">
       <Inline space="space.200">{cellOf(h.decisions.value, 'Decisions tracked')}{cellOf(withAlerts, 'Under pressure')}</Inline>
       <Inline space="space.200">{cellOf(h.alerts, 'Alerts (30 days)')}{cellOf(h.alerts ? `${reviewed} of ${h.alerts}` : '0', 'Alerts reviewed')}</Inline>
     </Stack>
@@ -136,9 +136,9 @@ const Reviewers = ({ s }) => {
   const say = !n ? 'No alerts in the last 30 days, so there is nothing to review yet. When a ticket is flagged, reviewers choose a verdict on it.'
     : c.outdated ? `${c.outdated} of ${n} alerts were judged out of date. Those decisions may need updating.` : 'No alert has been judged out of date.';
   return (
-    <Inline space="space.200" alignBlock="center" shouldWrap>
-      {parts.length > 0 && <DonutChart data={parts} colorAccessor="name" valueAccessor="value" labelAccessor="name" colorPalette={parts.map((d) => ({ key: d.name, value: VERDICT_HEX[d.base] }))} showBorder={false} hideMenu height={300} width={300} />}
-      <Stack space="space.100"><Muted>{say}</Muted></Stack>
+    <Inline space="space.300" alignBlock="center">
+      {parts.length > 0 && <DonutChart data={parts} colorAccessor="name" valueAccessor="value" labelAccessor="name" colorPalette={parts.map((d) => ({ key: d.name, value: VERDICT_HEX[d.base] }))} showBorder={false} hideMenu height={320} width={280} />}
+      <Stack space="space.100"><Text>{say}</Text></Stack>
     </Inline>
   );
 };
@@ -220,7 +220,7 @@ export const IndexBody = () => {
       {s.sample && <SectionMessage appearance="information"><Text>{s.banner}</Text></SectionMessage>}
       {s.unchecked ? <Text>Could not check your Confluence permissions, so no decisions are listed. Try Refresh.</Text> : (
         <>
-          <Inline space="space.200" alignBlock="stretch" shouldWrap>
+          <Inline space="space.200" alignBlock="stretch">
             <Box xcss={wide}>
               <Stack space="space.150">
                 <Heading size="small">What reviewers said</Heading>
