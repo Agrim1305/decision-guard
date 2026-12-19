@@ -25,6 +25,7 @@ export function makeStore(records = []) {
     kv: {
       get: async (k) => { store.calls.get++; return k === INDEX_KEY ? { gen: store.gen, sample: pickDecisions(store.records).sample } : m.get(k); },
       set: async (k, v) => { store.calls.set++; m.set(k, v); },
+      del: async (k) => { m.delete(k); },
     },
   };
   return store;

@@ -9,12 +9,13 @@ import { present, statusFor, forAgent, revealsDecision, ADVISORY } from './prese
 import { driftNote } from './drift.js';
 import { withOriginalTerms } from './terms.js';
 import { sampleDecisions, SAMPLE_BANNER } from '../sample/index.js';
+import { summarize } from './summary.js';
 import { describeSync, syncOrBackfill, indexingLine } from './freshness.js';
 import { REBUILD_STALE_MS } from '../indexer/record.js';
 
 // Bump RECEIPT_VERSION whenever receipt logic or its shape changes (anything that makes an old cached
 // answer wrong), so entries written by older code are never reused. MATCHER_VERSION covers the engine only.
-export const RECEIPT_VERSION = 5; // 5: sample-mode wording says sample decision; 4: the cached entry carries the decision's page id; 3: sample links point to seed files
+export const RECEIPT_VERSION = 6; // 6: plain-English summary on the receipt view; 5: sample-mode wording says sample decision; 4: the cached entry carries the decision's page id; 3: sample links point to seed files
 // One meta key holds what a cache hit needs: { gen, sample }. gen changes on every index write;
 // sample says whether answers come from the bundled samples (no real decisions) or the real index.
 export const INDEX_KEY = 'meta:index';
@@ -85,22 +86,35 @@ export async function checkIssue(deps, { issueId, issueKey }) {
 // check runs on every view, as that user, even on a cache hit. Sample decisions are public text
 // shipped with the app and have no page to open.
 export async function viewOf(deps, { receipt, sample, pageId }) {
-  if (sample) return { ...present(receipt, true, null), status: sampleStatus(statusFor(receipt)), sample: true, banner: SAMPLE_BANNER };
+  if (sample) return withSummary({ ...present(receipt, true, null), status: sampleStatus(statusFor(receipt)), sample: true, banner: SAMPLE_BANNER }, true);
   const canSee = revealsDecision(receipt) ? await canOpen(deps, pageId) : true;
   const drift = canSee && receipt.decision ? driftNote(receipt.decision.id, await deps.recentAudit()) : null;
-  return present(receipt, canSee, drift);
+  return withSummary(present(receipt, canSee, drift), false);
 }
+
+// The one-sentence plain-English version of an alert, for the panel, the MCP tools and the Rovo action alike.
+const withSummary = (view, sample) => (view.state === 'review' ? { ...view, summary: summarize(view, sample) } : view);
 
 export async function panelView(deps, args) {
   const [view, sync, rebuild] = await Promise.all([
     checkIssue(deps, args).then((r) => viewOf(deps, r)), deps.kv.get(SYNC_KEY), deps.kv.get(REBUILD_KEY)]);
-  return { ...view, freshness: indexingLine(rebuild?.run, deps.now(), REBUILD_STALE_MS) || describeSync(syncOrBackfill(sync, rebuild), deps.now()) };
+  const out = { ...view, freshness: indexingLine(rebuild?.run, deps.now(), REBUILD_STALE_MS) || describeSync(syncOrBackfill(sync, rebuild), deps.now()) };
+  // A reviewed alert collapses; its lozenge says Reviewed. Samples are never reviewed (they are not the team's decisions).
+  if (out.state === 'review' && !out.sample && deps.reviewFor) {
+    const review = await deps.reviewFor(args.issueKey, out.decision.id);
+    if (review) return { ...out, review, status: REVIEWED };
+  }
+  return out;
 }
+
+const REVIEWED = { type: 'lozenge', value: { label: 'Reviewed', type: 'default' } };
 
 // Lozenge: no user, so only the class is shown, never a decision.
 export async function lozenge(deps, args) {
   const r = await checkIssue(deps, args);
-  return r.sample ? sampleStatus(statusFor(r.receipt)) : statusFor(r.receipt);
+  if (r.sample) return sampleStatus(statusFor(r.receipt));
+  if (r.receipt.alert && r.receipt.decision && deps.reviewFor && await deps.reviewFor(args.issueKey, r.receipt.decision.id)) return REVIEWED;
+  return statusFor(r.receipt);
 }
 
 // MCP / Rovo: free text, no cache. Same engine, permission rule and audit as the panel.
