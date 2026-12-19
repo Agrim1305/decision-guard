@@ -42,4 +42,4 @@ export function summarize(view, sample = false) {
 }
 
 // UI label for the alert.
-export const alertLabel = (classification) => (classification === 'ALREADY_DECIDED' ? 'Already decided' : 'Goes against a team decision');
+export const alertLabel = (classification, sample = false) => (classification === 'ALREADY_DECIDED' ? 'Already decided' : `Goes against a ${sample ? 'sample' : 'team'} decision`);

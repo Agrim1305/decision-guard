@@ -70,7 +70,7 @@ const Reviewed = ({ v, issueKey, onChange }) => {
 const Review = ({ v, issueKey, onChange }) => {
   const d = v.decision;
   return (
-    <SectionMessage appearance="warning" title={alertLabel(v.classification)}>
+    <SectionMessage appearance="warning" title={alertLabel(v.classification, v.sample)}>
       <Stack space="space.150">
         <Text>{v.summary}</Text>
         <Row label="Decision">
