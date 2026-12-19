@@ -2,6 +2,8 @@
 
 **Decision memory for teams and their AI agents.**
 
+![How Decision Guard works: record a decision, work is checked, conflicts are flagged, decisions stay current](docs/img/how-it-works.png)
+
 ![Jira panel: amber "Goes against a team decision" with the Precedent Receipt](docs/img/panel-review.png)
 <!-- TODO screenshot: VOX-1 panel, amber, receipt expanded -->
 ![A coding agent calling check_change and revising its plan](docs/img/agent-check.png)
