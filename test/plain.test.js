@@ -322,3 +322,15 @@ test('overview: recent activity is newest first, at most 6, plain sentences, per
   assert.ok(only2.activity.every((x) => /DEC-2/.test(x.text)));
   assert.deepEqual(overview({ records: recs, visibleIds: null, audit: audit4, reviews: rvs, now }).activity, []);
 });
+
+test('overview: each decision carries one mark per ticket with its key, age and verdict', () => {
+  const o = overview({ records: recs, visibleIds: all, audit: audit4, reviews: rvs, now });
+  const dec1 = o.pressure.find((p) => p.id === 'DEC-1');
+  assert.deepEqual(dec1.marks, [{ key: 'V-1', daysAgo: 1, verdict: 'outdated' }, { key: 'V-2', daysAgo: 2, verdict: 'outdated' }]);
+  const dec2 = o.pressure.find((p) => p.id === 'DEC-2');
+  assert.deepEqual(dec2.marks, [{ key: 'V-3', daysAgo: 3, verdict: 'followed' }]);
+  const unreviewed = overview({ records: recs, visibleIds: all, audit: audit4, reviews: [], now }).pressure.find((p) => p.id === 'DEC-3');
+  assert.deepEqual(unreviewed.marks, [{ key: 'V-4', daysAgo: 4, verdict: null }]);
+  const reviewOnly = overview({ records: recs, visibleIds: all, audit: [], reviews: rvs, now }).pressure.find((p) => p.id === 'DEC-1');
+  assert.deepEqual(reviewOnly.marks.map((m) => m.key), ['V-1', 'V-2']);
+});

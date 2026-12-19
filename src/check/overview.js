@@ -19,23 +19,25 @@ export function overview({ records, visibleIds, audit, reviews, now = Date.now()
   const idOf = new Map(shown.filter((r) => r.decision).map((r) => [r.decision.id, r]));
   const latest = new Map();
   for (const e of [...audit].sort((a, b) => a.at - b.at)) latest.set(e.issueKey, e);
-  const slot = (id) => ({ conflicts: 0, reminders: 0, tickets: [], options: [], outdated: 0, exception: 0, followed: 0 });
+  const slot = (id) => ({ conflicts: 0, reminders: 0, tickets: [], marks: [], options: [], outdated: 0, exception: 0, followed: 0 });
   const by = new Map();
   const get = (id) => { if (!by.has(id)) by.set(id, slot(id)); return by.get(id); };
   const alertKeys = new Set();
   for (const e of latest.values()) {
     if (!idOf.has(e.decisionId) || e.at < now - days * DAY) continue;
     const s = get(e.decisionId);
-    if (e.classification === 'CONTRADICTS') { s.conflicts++; s.tickets.push(e.issueKey); if (e.option) s.options.push(e.option); alertKeys.add(`${e.issueKey}:${e.decisionId}`); }
+    if (e.classification === 'CONTRADICTS') { s.conflicts++; s.tickets.push(e.issueKey); s.marks.push({ key: e.issueKey, at: e.at }); if (e.option) s.options.push(e.option); alertKeys.add(`${e.issueKey}:${e.decisionId}`); }
     else if (e.classification === 'ALREADY_DECIDED') { s.reminders++; alertKeys.add(`${e.issueKey}:${e.decisionId}`); }
   }
   // Reviews use the same 30-day window as conflicts. reviewedAlerts: reviews that belong to an alert in the window.
   let reviewedAlerts = 0;
+  const verdictOf = new Map(); // `${issue}:${decision}` -> choice, same 30-day window
   const said = { outdated: 0, followed: 0, exception: 0 };
   for (const r of reviews) {
     const [, issue, dec] = String(r.key || '').split(':');
     if (!CHOICES[r.choice] || !idOf.has(dec) || !(r.at >= now - days * DAY)) continue;
     get(dec)[r.choice]++;
+    verdictOf.set(`${issue}:${dec}`, { choice: r.choice, at: r.at });
     if (alertKeys.has(`${issue}:${dec}`)) { reviewedAlerts++; said[r.choice]++; }
   }
   const conflicts = [...by.values()].reduce((a, s) => a + s.conflicts, 0);
@@ -47,6 +49,7 @@ export function overview({ records, visibleIds, audit, reviews, now = Date.now()
     const reviewers = s.outdated + s.exception + s.followed;
     return {
       id, title: record.decision.title || record.title, url: record.url || null, conflicts: s.conflicts, tickets: s.tickets, options: s.options,
+      marks: marksFor(id, s.marks, verdictOf, now),
       reviews: { outdated: s.outdated, exception: s.exception, followed: s.followed, notReviewed: Math.max(0, s.conflicts - reviewers) },
       outcomes: [s.outdated && `${s.outdated} outdated`, s.followed && `${s.followed} still valid`, s.exception && `${s.exception} exception`].filter(Boolean).join(' · ') || 'Not reviewed yet',
       signal: signalOf(s.conflicts, s.outdated),
@@ -127,4 +130,16 @@ export function recentActivity({ latest, reviews, idOf, now, max = 6 }) {
     if (CHOICES[r.choice] && idOf.has(dec) && r.at <= now) items.push({ kind: 'review', at: r.at, text: `${issue} reviewed against ${dec}: ${CHOICES[r.choice]}` });
   }
   return items.sort((a, b) => b.at - a.at).slice(0, max);
+}
+
+// One mark per ticket that challenged the decision (or was reviewed against it) in the window: key, how long ago, and the
+// reviewer's verdict (outdated, followed, exception) or null. No ticket text is stored, so none is shown.
+function marksFor(id, challenged, verdictOf, now) {
+  const seen = new Set();
+  const marks = challenged.map((m) => { seen.add(m.key); return { key: m.key, daysAgo: Math.floor((now - m.at) / DAY), verdict: verdictOf.get(`${m.key}:${id}`)?.choice || null }; });
+  for (const [k, v] of verdictOf) {
+    const [key, dec] = k.split(':');
+    if (dec === id && !seen.has(key)) marks.push({ key, daysAgo: Math.floor((now - v.at) / DAY), verdict: v.choice });
+  }
+  return marks.sort((a, b) => a.daysAgo - b.daysAgo || a.key.localeCompare(b.key, undefined, { numeric: true }));
 }

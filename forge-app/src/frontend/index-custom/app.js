@@ -31,7 +31,7 @@ const header = (s) => {
   const kind = s.freshness.startsWith('Indexing') ? 'warn' : /fail|error|could not/i.test(s.freshness) ? 'bad' : '';
   const detail = `Last indexed ${readableTime(s.lastIndexedAt)}. ${s.rebuild?.finishedAt ? `Last full rebuild ${readableTime(s.rebuild.finishedAt)}.` : 'The first full rebuild has not finished yet.'}`;
   const broken = s.malformed + s.failed;
-  return `<header class="head"><div><h1>Decision health</h1><p class="sub">Team decisions from Confluence, checked against new Jira work, coding agents and Rovo.</p></div>
+  return `<header class="head"><p class="sub">Team decisions from Confluence, checked against new Jira work, coding agents and Rovo.</p>
     <div class="actions"><span class="sync" title="${esc(detail)}"><i class="${kind}"></i>${esc(t)}</span>${broken ? `<span class="tag pill-bad">${broken} page${broken === 1 ? '' : 's'} need fixing</span>` : ''}
     <button data-act="refresh">Refresh</button><button data-act="reindex" ${state.busy || !s.isAdmin ? 'disabled' : ''} title="${s.isAdmin ? 'Read every decision page again.' : 'Only Jira site admins can re-index.'}">${state.busy ? 'Re-indexing...' : 'Re-index'}</button></div></header>`;
 };
@@ -44,19 +44,21 @@ const attention = (s) => {
     const second = out ? ` ${out} reviewer${out === 1 ? '' : 's'} said it looks out of date.` : ' Not reviewed yet.';
     const owner = ownerOf(s, p);
     const revisit = p.signal === 'Revisit';
+    const tks = (p.marks || []).map((m) => { const k = m.verdict || 'notReviewed'; return `<span class="tk ${state.pick === k ? 'on' : ''}" data-v="${k}" title="${esc(`${m.key}, ${m.daysAgo === 0 ? 'today' : `${m.daysAgo} day${m.daysAgo === 1 ? '' : 's'} ago`}`)}"><i class="dot c-${k}"></i>${esc(m.key)} · ${LABEL[k]}</span>`; }).join('');
     const name = `${esc(p.id)} ${esc(p.title)}`;
-    return `<div class="item ${revisit ? 'revisit' : ''}"><div class="item-body"><strong>${p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener">${name}</a>` : name}</strong><p>${first}${second}${owner ? ` Owner: ${esc(owner.replace(/\.$/, ''))}.` : ''}</p></div>
+    return `<div class="item ${revisit ? 'revisit' : ''}"><div class="item-body"><strong>${p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener">${name}</a>` : name}</strong><p>${first}${second}${owner ? ` Owner: ${esc(owner.replace(/\.$/, ''))}.` : ''}</p>${tks ? `<div class="tickets">${tks}</div>` : ''}</div>
       <div class="item-end"><span class="status"><i class="dot ${revisit ? 'red' : 'grey'}"></i>${revisit ? 'Likely out of date' : 'Waiting for review'}</span>${revisit && p.draft ? `<button data-draft="${esc(p.id)}">Draft replacement</button>` : ''}</div></div>`;
   }).join('');
-  return `<section class="card" aria-labelledby="attTitle"><div class="card-head"><h2 id="attTitle">Needs attention</h2><span class="small">Last 30 days</span></div>${items || '<p class="empty">No decision was challenged in the last 30 days. When a Jira ticket conflicts with one, it appears here.</p>'}</section>`;
+  return `<section class="card" aria-labelledby="attTitle"><div class="card-head"><h2 id="attTitle">Needs attention</h2><span class="small">Last 30 days</span></div><div class="${state.pick ? 'dim' : ''}">${items}</div>${items ? '' : '<p class="empty">No decision was challenged in the last 30 days. When a Jira ticket conflicts with one, it appears here.</p>'}</section>`;
 };
 
 const stats = (s) => {
   const h = s.health, c = h.coverage, reviewed = Math.round(c.ratio * h.alerts);
+  const withAlerts = s.rows.filter((r) => r.conflicts > 0 || r.reminders > 0).length; // decisions with at least one alert in 30 days
   const cell = (n, l, hint, alert, tipText) => `<div class="stat" ${tipText ? `title="${esc(tipText)}"` : ''}><b class="${alert ? 'alert' : ''}">${esc(n)}</b><span>${esc(l)}</span><em>${esc(hint)}</em></div>`;
   return `<section class="stats" aria-label="Summary">${[
     cell(h.decisions.value, 'Decisions tracked', 'From Confluence'),
-    cell(s.pressure.length, 'Under pressure', 'Challenged this month', s.pressure.length > 0),
+    cell(withAlerts, 'Under pressure', 'Have alerts this month', withAlerts > 0),
     cell(h.alerts, 'Alerts', 'Last 30 days', false, 'Conflicts: new work proposes something a decision rejected. Reminders: new work reopens something already decided.'),
     cell(h.alerts ? `${reviewed} of ${h.alerts}` : '0', 'Alerts reviewed', h.alerts ? `${c.value} have a verdict` : 'No alerts yet'),
   ].join('')}</section>`;
