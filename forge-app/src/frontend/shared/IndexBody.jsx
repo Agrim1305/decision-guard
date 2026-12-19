@@ -8,12 +8,10 @@ import { readableTime } from '../../../../src/check/freshness.js';
 import { visibleMarks } from '../../../../src/check/overview.js';
 
 const panel = xcss({ borderColor: 'color.border', borderStyle: 'solid', borderWidth: 'border.width', borderRadius: 'border.radius.200', padding: 'space.200' });
-const left = xcss({ borderColor: 'color.border', borderStyle: 'solid', borderWidth: 'border.width', borderRadius: 'border.radius.200', padding: 'space.200', width: '62%', minWidth: '480px' });
-const right = xcss({ borderColor: 'color.border', borderStyle: 'solid', borderWidth: 'border.width', borderRadius: 'border.radius.200', padding: 'space.200', width: '30%', minWidth: '280px', maxWidth: '360px' });
+const half = xcss({ borderColor: 'color.border', borderStyle: 'solid', borderWidth: 'border.width', borderRadius: 'border.radius.200', padding: 'space.200', width: '48%', minWidth: '420px' });
 const rowBox = xcss({ borderColor: 'color.border', borderStyle: 'solid', borderWidth: 'border.width', borderRadius: 'border.radius', padding: 'space.150' });
 const DOT = { red: 'color.background.accent.red.bolder', green: 'color.background.accent.green.bolder', purple: 'color.background.accent.purple.bolder', grey: 'color.background.accent.gray.bolder' };
 const dot = (c) => xcss({ width: 'size.100', height: 'size.100', borderRadius: 'border.radius.circle', backgroundColor: DOT[c] });
-const VERDICT_DOT = { outdated: 'red', followed: 'green', exception: 'purple', notReviewed: 'grey' };
 const VERDICT_HEX = { Outdated: '#C9372C', 'Still valid': '#22A06B', 'Approved exception': '#8270DB', 'Not reviewed': '#B3B9C4' };
 
 const LABEL = { outdated: 'Outdated', followed: 'Still valid', exception: 'Approved exception', notReviewed: 'Not reviewed yet' };
@@ -107,40 +105,39 @@ const Setup = ({ s }) => {
   );
 };
 
-const Summary = ({ s, pick, setPick }) => {
+const Stat = ({ value, label }) => (
+  <Stack space="space.025">
+    <Heading size="medium">{String(value)}</Heading>
+    <Muted>{label}</Muted>
+  </Stack>
+);
+
+const Overview = ({ s }) => {
   const h = s.health;
-  const c = Object.fromEntries(h.donut.map((d) => [BY_LABEL[d.label], d.value]));
-  const n = KEYS.reduce((a, k) => a + c[k], 0);
   const reviewed = Math.round(h.coverage.ratio * h.alerts);
   const withAlerts = s.rows.filter((r) => r.conflicts > 0 || r.reminders > 0).length; // decisions with at least one alert in 30 days
-  const parts = h.donut.filter((d) => d.value > 0);
-  const say = !n ? 'No alerts in the last 30 days, so there is nothing to review yet. When a ticket is flagged, reviewers choose a verdict on it.'
-    : pick ? `${c[pick]} of ${n} alerts: ${LABEL[pick].toLowerCase()}.`
-      : c.outdated ? `${c.outdated} of ${n} alerts were judged out of date. Those decisions may need updating.` : 'No alert has been judged out of date.';
   return (
-    <Stack space="space.150">
-      <Stack space="space.050">
-        <Row label="Decisions tracked" value={h.decisions.value} />
-        <Row label="Under pressure" value={withAlerts} />
-        <Row label="Alerts (last 30 days)" value={h.alerts} />
-        <Row label="Alerts reviewed" value={h.alerts ? `${reviewed} of ${h.alerts}` : '0'} />
-      </Stack>
-      {parts.length > 0 && (
-        <Stack space="space.050">
-          <Text weight="bold">{`${n} alerts`}</Text>
-          <DonutChart data={parts} colorAccessor="label" valueAccessor="value" labelAccessor="label" colorPalette={parts.map((d) => ({ key: d.label, value: VERDICT_HEX[d.label] }))} showBorder={false} hideMenu height={140} />
-        </Stack>
-      )}
-      <Stack space="space.050">
-        {KEYS.map((k) => (
-          <Inline key={k} spread="space-between" alignBlock="center">
-            <Inline space="space.100" alignBlock="center"><Box xcss={dot(VERDICT_DOT[k])} /><Button appearance="subtle" spacing="compact" onClick={() => setPick(pick === k ? null : k)}>{`${pick === k ? '> ' : ''}${LABEL[k]}`}</Button></Inline>
-            <Text weight="bold">{String(c[k])}</Text>
-          </Inline>
-        ))}
-      </Stack>
-      <Muted>{say}</Muted>
-    </Stack>
+    <Inline spread="space-between" alignBlock="start" shouldWrap space="space.200">
+      <Stat value={h.decisions.value} label="Decisions tracked" />
+      <Stat value={withAlerts} label="Under pressure" />
+      <Stat value={h.alerts} label="Alerts (30 days)" />
+      <Stat value={h.alerts ? `${reviewed} of ${h.alerts}` : '0'} label="Alerts reviewed" />
+    </Inline>
+  );
+};
+
+// The chart's own legend names each category with its count, e.g. "Outdated (2)".
+const Reviewers = ({ s }) => {
+  const c = Object.fromEntries(s.health.donut.map((d) => [BY_LABEL[d.label], d.value]));
+  const n = KEYS.reduce((a, k) => a + c[k], 0);
+  const parts = s.health.donut.filter((d) => d.value > 0).map((d) => ({ name: `${d.label} (${d.value})`, value: d.value, base: d.label }));
+  const say = !n ? 'No alerts in the last 30 days, so there is nothing to review yet. When a ticket is flagged, reviewers choose a verdict on it.'
+    : c.outdated ? `${c.outdated} of ${n} alerts were judged out of date. Those decisions may need updating.` : 'No alert has been judged out of date.';
+  return (
+    <Inline space="space.200" alignBlock="center" shouldWrap>
+      {parts.length > 0 && <DonutChart data={parts} colorAccessor="name" valueAccessor="value" labelAccessor="name" colorPalette={parts.map((d) => ({ key: d.name, value: VERDICT_HEX[d.base] }))} showBorder={false} hideMenu height={180} width={260} />}
+      <Stack space="space.100"><Muted>{say}</Muted></Stack>
+    </Inline>
   );
 };
 
@@ -155,7 +152,6 @@ export const IndexBody = () => {
   const [note, setNote] = useState(null);
   const [filter, setFilter] = useState('all');
   const [q, setQ] = useState('');
-  const [pick, setPick] = useState(null);
   const [openDraft, setOpenDraft] = useState(null);
   const [types, setTypes] = useState({});
   const [visibleKeys, setVisibleKeys] = useState(null);
@@ -223,19 +219,25 @@ export const IndexBody = () => {
       {s.unchecked ? <Text>Could not check your Confluence permissions, so no decisions are listed. Try Refresh.</Text> : (
         <>
           <Inline space="space.200" alignBlock="start" shouldWrap>
-            <Box xcss={left}>
+            <Box xcss={half}>
               <Stack space="space.150">
-                <Heading size="small">{setupNeeded ? 'How Decision Guard works' : 'Needs attention'}</Heading>
-                {setupNeeded ? <Setup s={s} /> : <Attention s={s} types={types} visibleKeys={visibleKeys} openDraft={openDraft} setOpenDraft={setOpenDraft} />}
+                <Heading size="small">Overview</Heading>
+                <Overview s={s} />
               </Stack>
             </Box>
-            <Box xcss={right}>
+            <Box xcss={half}>
               <Stack space="space.150">
-                <Heading size="small">Summary</Heading>
-                <Summary s={s} pick={pick} setPick={setPick} />
+                <Heading size="small">What reviewers said</Heading>
+                <Reviewers s={s} />
               </Stack>
             </Box>
           </Inline>
+          <Box xcss={panel}>
+            <Stack space="space.150">
+              <Heading size="small">{setupNeeded ? 'How Decision Guard works' : 'Needs attention'}</Heading>
+              {setupNeeded ? <Setup s={s} /> : <Attention s={s} types={types} visibleKeys={visibleKeys} openDraft={openDraft} setOpenDraft={setOpenDraft} />}
+            </Stack>
+          </Box>
           <Box xcss={panel}>
             <Stack space="space.150">
               <Heading size="small">All decisions</Heading>
