@@ -3,12 +3,19 @@
 import { checkChangeText, searchDecisionText } from './lib/check.js';
 import { validateDecisionText } from '../../src/check/validate.js';
 import { listRecords } from './lib/index-store.js';
+import { kvs } from '@forge/kvs';
 
 const MAX_CHARS = 4000;
 const asText = (v) => String(v ?? '').trim().slice(0, MAX_CHARS);
 
 // Tools return JSON text: easy for an agent to read, and exactly what Forge returns for strings.
+// Remember that an agent tool was called at least once (a timestamp, nothing else), for the Getting started checklist.
+const markUsed = async () => {
+  try { if (!(await kvs.get('meta:used'))) await kvs.set('meta:used', { at: Date.now() }); } catch (e) { console.error(`meta:used failed: ${e.message}`); }
+};
+
 const run = (name, input, fn) => async (payload) => {
+  await markUsed();
   const text = asText(payload?.[input]);
   if (!text) return JSON.stringify({ error: `Provide ${input}.` });
   try {

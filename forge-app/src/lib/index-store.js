@@ -227,12 +227,12 @@ export async function isSiteAdmin() {
 
 // What the index page shows this viewer: numbers for everyone, rows and revisit items only for pages they can open.
 export async function indexView() {
-  const [status, visible, isAdmin, audit, reviews] = await Promise.all([indexStatus(), visibleDecisionPageIds(), isSiteAdmin(), listAudit(), listReviews()]);
+  const [status, visible, isAdmin, audit, reviews, used] = await Promise.all([indexStatus(), visibleDecisionPageIds(), isSiteAdmin(), listAudit(), listReviews(), kvs.get('meta:used')]);
   const { records, ...rest } = status;
   const byId = new Map(records.filter((r) => r.decision).map((r) => [r.decision.id, r.decision]));
   const next = nextDecisionNumber([...byId.keys()]);
   const today = new Date().toISOString().slice(0, 10);
-  const ov = overview({ records, visibleIds: visible, audit, reviews });
+  const ov = overview({ records, visibleIds: visible, audit, reviews, agentUsed: !!used });
   const pressure = ov.pressure.map(({ tickets, options, ...p }) => ({
     ...p,
     ...(p.signal === 'Revisit' && { draft: draftReplacement({ decision: byId.get(p.id), item: { challenges: p.conflicts, tickets, options, reviews: p.reviews }, nextNumber: next, today }) }),
@@ -241,5 +241,5 @@ export async function indexView() {
   const insight = { ...ov.insight, lines: ov.insight.lines.map((l) => ({ ...l, draft: drafts.get(l.id) })) };
   const { pages, ...status2 } = rest;
   const shown = visiblePages(pages, visible);
-  return { ...status2, hidden: shown.hidden, unchecked: shown.unchecked, isAdmin, insight, tiles: ov.tiles, pressure, rows: ov.rows };
+  return { ...status2, hidden: shown.hidden, unchecked: shown.unchecked, isAdmin, insight, health: ov.health, checklist: ov.checklist, pressure, rows: ov.rows };
 }

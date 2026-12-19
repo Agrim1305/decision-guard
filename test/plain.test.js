@@ -207,11 +207,12 @@ test('the agent prompt: summary first, validate_decision flow, never claims to p
 });
 
 // ---- index page overview ----
-import { overview, signalOf } from '../src/check/overview.js';
+import { overview, signalOf, checklist } from '../src/check/overview.js';
 const rec = (n, over = {}) => ({ pageId: `p${n}`, title: `DEC-${n}: t${n}`, url: `https://x/${n}`, status: 'ok', indexedAt: 1, decision: { id: `DEC-${n}`, title: `t${n}`, status: 'ACTIVE', owner: 'Ann' }, ...over });
 const recs = [rec(1), rec(2), rec(3, { decision: { id: 'DEC-3', title: 't3', status: 'SUPERSEDED', owner: 'Bo' } }), rec(4, { status: 'malformed', error: 'Chosen is missing', decision: undefined })];
 const audit4 = [aud('V-1', 'DEC-1', 1), aud('V-2', 'DEC-1', 2), aud('V-3', 'DEC-2', 3), aud('V-4', 'DEC-3', 4), aud('V-5', 'DEC-1', 45), aud('V-6', 'DEC-2', 1, { classification: 'NO_MATCH' }), aud('V-7', 'DEC-2', 1, { classification: 'ALREADY_DECIDED' })];
-const rvs = [{ key: 'review:V-1:DEC-1', choice: 'outdated' }, { key: 'review:V-2:DEC-1', choice: 'outdated' }, { key: 'review:V-3:DEC-2', choice: 'followed' }, { key: 'review:V-4:DEC-3', choice: 'exception' }];
+const at1 = now - 86400000;
+const rvs = [{ key: 'review:V-1:DEC-1', choice: 'outdated', at: at1 }, { key: 'review:V-2:DEC-1', choice: 'outdated', at: at1 }, { key: 'review:V-3:DEC-2', choice: 'followed', at: at1 }, { key: 'review:V-4:DEC-3', choice: 'exception', at: at1 }];
 const all = new Set(['p1', 'p2', 'p3', 'p4']);
 
 test('overview: signal rules', () => {
@@ -230,15 +231,50 @@ test('overview: insight headline names the decisions that need attention, or say
   assert.deepEqual([calm.insight.tone, calm.insight.title, calm.insight.lines], ['success', 'No decisions are under pressure right now.', []]);
 });
 
-test('overview: tile values and context lines (conflicts and reminders, reviewed share, active count)', () => {
+test('overview: health rows (coverage, decisions tracked, conflicts) and donut data add up to the alerts', () => {
   const o = overview({ records: recs, visibleIds: all, audit: audit4, reviews: rvs, now });
-  assert.deepEqual(o.tiles.decisions, { value: 3, context: '2 active' });
-  assert.deepEqual(o.tiles.alerts, { value: 5, context: '4 conflicts · 1 reminder' });
-  assert.deepEqual(o.tiles.reviewed, { value: '80%', context: '4 of 5 alerts' });
-  assert.deepEqual(o.tiles.attention, { value: 1, context: 'to revisit', warning: true });
+  const h = o.health;
+  assert.deepEqual([h.coverage.value, h.coverage.context, h.coverage.ratio], ['80%', '4 of 5 alerts', 0.8]);
+  assert.deepEqual([h.decisions.value, h.decisions.context], ['3', '2 active']);
+  assert.deepEqual([h.conflicts.value, h.conflicts.context], ['4', '1 reminder']);
+  assert.deepEqual(h.donut, [{ label: 'Outdated', value: 2 }, { label: 'Still valid', value: 1 }, { label: 'Approved exception', value: 1 }, { label: 'Not reviewed', value: 1 }]);
+  assert.equal(h.donut.reduce((a, d) => a + d.value, 0), h.alerts);
   const none = overview({ records: recs, visibleIds: all, audit: [], reviews: [], now });
-  assert.deepEqual(none.tiles.reviewed, { value: '0%', context: 'no alerts yet' });
-  assert.deepEqual(none.tiles.attention, { value: 0, context: 'nothing to do', warning: false });
+  assert.deepEqual([none.health.coverage.value, none.health.coverage.context, none.health.alerts], ['0%', 'no alerts yet', 0]);
+});
+
+test('overview: reviews use the same 30-day window as conflicts', () => {
+  const old = rvs.map((r) => ({ ...r, at: now - 45 * 86400000 }));
+  const o = overview({ records: recs, visibleIds: all, audit: audit4, reviews: old, now });
+  assert.equal(o.health.coverage.value, '0%');
+  assert.equal(o.health.donut.find((d) => d.label === 'Not reviewed').value, 5);
+  assert.equal(o.insight.tone, 'success', 'old reviews no longer say anything is outdated');
+});
+
+test('overview: a decision with outdated reviews but no new conflicts never reads "challenged 0 times"', () => {
+  const o = overview({ records: recs, visibleIds: all, audit: [], reviews: rvs, now });
+  const p = o.pressure.find((x) => x.id === 'DEC-1');
+  assert.equal(p.sentence, "DEC-1 t1: 2 reviewers say it's outdated (no new conflicts this month).");
+  assert.equal(p.signal, 'Revisit');
+});
+
+test('checklist: each step is detected from real data; progress and placement', () => {
+  const start = checklist({ decisions: 0, alertSeen: false, reviewed: false, agentUsed: false });
+  assert.equal(start.progress, '1 of 5 done');
+  assert.equal(start.showAtTop, true);
+  assert.deepEqual(start.steps.map((x) => x.done), [true, false, false, false, false]);
+  assert.equal(start.steps[1].title, 'Add your first decision');
+  assert.equal(start.steps[1].howTemplate, true);
+  assert.equal(start.steps[4].optional, true);
+  const mid = checklist({ decisions: 12, alertSeen: true, reviewed: false, agentUsed: false });
+  assert.equal(mid.progress, '3 of 5 done');
+  assert.equal(mid.showAtTop, false);
+  assert.equal(mid.steps[1].title, 'Decisions found (12)');
+  assert.equal(mid.steps[1].howTemplate, false);
+  assert.equal(checklist({ decisions: 1, alertSeen: true, reviewed: true, agentUsed: true }).progress, '5 of 5 done');
+  const o = overview({ records: recs, visibleIds: all, audit: audit4, reviews: rvs, now, agentUsed: true });
+  assert.equal(o.checklist.progress, '5 of 5 done');
+  assert.equal(overview({ records: [], visibleIds: new Set(), audit: [], reviews: [], now }).checklist.progress, '1 of 5 done');
 });
 
 test('overview: under-pressure rows carry outcomes and signal; Watch rows have no draft signal; order is Revisit first', () => {
@@ -260,8 +296,8 @@ test('overview: a decision page the viewer cannot open contributes no row, alert
   assert.deepEqual(o.rows.map((x) => x.pageId), ['p2', 'p3']);
   assert.deepEqual(o.pressure.map((x) => x.id), ['DEC-2', 'DEC-3']);
   assert.equal(o.insight.tone, 'success');
-  assert.deepEqual(o.tiles.alerts, { value: 3, context: '2 conflicts · 1 reminder' });
+  assert.deepEqual([o.health.conflicts.value, o.health.conflicts.context], ['2', '1 reminder']);
   const none = overview({ records: recs, visibleIds: null, audit: audit4, reviews: rvs, now });
   assert.deepEqual([none.rows, none.pressure, none.insight.lines], [[], [], []]);
-  assert.equal(none.tiles.alerts.value, 0);
+  assert.equal(none.health.alerts, 0);
 });

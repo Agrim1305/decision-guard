@@ -14,7 +14,7 @@ export const statusLabel = (r) => (r.status === 'malformed' ? 'Needs fixing' : r
 export const signalOf = (conflicts, outdated) => (outdated >= 2 ? 'Revisit' : conflicts >= 1 ? 'Watch' : null);
 
 // records: indexed page records. visibleIds: Set of page ids the viewer can open, or null (fails closed).
-export function overview({ records, visibleIds, audit, reviews, now = Date.now(), days = 30 }) {
+export function overview({ records, visibleIds, audit, reviews, now = Date.now(), days = 30, agentUsed = false }) {
   const shown = visibleIds ? records.filter((r) => visibleIds.has(String(r.pageId))) : [];
   const idOf = new Map(shown.filter((r) => r.decision).map((r) => [r.decision.id, r]));
   const latest = new Map();
@@ -29,12 +29,14 @@ export function overview({ records, visibleIds, audit, reviews, now = Date.now()
     if (e.classification === 'CONTRADICTS') { s.conflicts++; s.tickets.push(e.issueKey); if (e.option) s.options.push(e.option); alertKeys.add(`${e.issueKey}:${e.decisionId}`); }
     else if (e.classification === 'ALREADY_DECIDED') { s.reminders++; alertKeys.add(`${e.issueKey}:${e.decisionId}`); }
   }
+  // Reviews use the same 30-day window as conflicts. reviewedAlerts: reviews that belong to an alert in the window.
   let reviewedAlerts = 0;
+  const said = { outdated: 0, followed: 0, exception: 0 };
   for (const r of reviews) {
     const [, issue, dec] = String(r.key || '').split(':');
-    if (!CHOICES[r.choice] || !idOf.has(dec)) continue;
+    if (!CHOICES[r.choice] || !idOf.has(dec) || !(r.at >= now - days * DAY)) continue;
     get(dec)[r.choice]++;
-    if (alertKeys.has(`${issue}:${dec}`)) reviewedAlerts++;
+    if (alertKeys.has(`${issue}:${dec}`)) { reviewedAlerts++; said[r.choice]++; }
   }
   const conflicts = [...by.values()].reduce((a, s) => a + s.conflicts, 0);
   const reminders = [...by.values()].reduce((a, s) => a + s.reminders, 0);
@@ -48,7 +50,9 @@ export function overview({ records, visibleIds, audit, reviews, now = Date.now()
       reviews: { outdated: s.outdated, exception: s.exception, followed: s.followed, notReviewed: Math.max(0, s.conflicts - reviewers) },
       outcomes: [s.outdated && `${s.outdated} outdated`, s.followed && `${s.followed} still valid`, s.exception && `${s.exception} exception`].filter(Boolean).join(' · ') || 'Not reviewed yet',
       signal: signalOf(s.conflicts, s.outdated),
-      sentence: `${id} ${record.decision.title || record.title}: challenged ${plural(s.conflicts, 'time', 'times')} this month, ${reviewers ? `${s.outdated} of ${plural(reviewers, 'reviewer', 'reviewers')} say it's outdated.` : 'not reviewed yet.'}`,
+      sentence: s.conflicts === 0
+        ? `${id} ${record.decision.title || record.title}: ${plural(s.outdated, 'reviewer says', 'reviewers say')} it's outdated (no new conflicts this month).`
+        : `${id} ${record.decision.title || record.title}: challenged ${plural(s.conflicts, 'time', 'times')} this month, ${reviewers ? `${s.outdated} of ${plural(reviewers, 'reviewer', 'reviewers')} say it's outdated.` : 'not reviewed yet.'}`,
     };
   }).filter((p) => p.signal)
     .sort((a, b) => (a.signal === 'Revisit' ? 0 : 1) - (b.signal === 'Revisit' ? 0 : 1) || b.conflicts - a.conflicts || a.id.localeCompare(b.id, undefined, { numeric: true }));
@@ -62,18 +66,37 @@ export function overview({ records, visibleIds, audit, reviews, now = Date.now()
   })).sort((a, b) => (b.conflicts ?? -1) - (a.conflicts ?? -1) || a.title.localeCompare(b.title, undefined, { numeric: true }));
 
   const ok = records.filter((r) => r.status === 'ok');
+  const active = ok.filter((r) => r.decision?.status === 'ACTIVE').length;
+  const pct = totalAlerts ? Math.round((100 * reviewedAlerts) / totalAlerts) : 0;
   return {
     insight: revisit.length
       ? { tone: 'warning', title: `${plural(revisit.length, 'decision needs', 'decisions need')} attention`, lines: revisit.slice(0, 3).map((p) => ({ id: p.id, text: p.sentence })) }
       : { tone: 'success', title: 'No decisions are under pressure right now.', lines: [] },
-    tiles: {
-      decisions: { value: ok.length, context: `${ok.filter((r) => r.decision?.status === 'ACTIVE').length} active` },
-      alerts: { value: totalAlerts, context: `${plural(conflicts, 'conflict', 'conflicts')} · ${plural(reminders, 'reminder', 'reminders')}` },
-      reviewed: totalAlerts
-        ? { value: `${Math.round((100 * reviewedAlerts) / totalAlerts)}%`, context: `${reviewedAlerts} of ${plural(totalAlerts, 'alert', 'alerts')}` }
-        : { value: '0%', context: 'no alerts yet' },
-      attention: { value: revisit.length, context: revisit.length ? 'to revisit' : 'nothing to do', warning: revisit.length > 0 },
+    health: {
+      // What reviewers said about this month's alerts. The four parts always add up to the alerts.
+      donut: [
+        { label: 'Outdated', value: said.outdated }, { label: 'Still valid', value: said.followed },
+        { label: 'Approved exception', value: said.exception }, { label: 'Not reviewed', value: Math.max(0, totalAlerts - reviewedAlerts) },
+      ],
+      alerts: totalAlerts,
+      coverage: { label: 'Review coverage', value: `${pct}%`, context: totalAlerts ? `${reviewedAlerts} of ${plural(totalAlerts, 'alert', 'alerts')}` : 'no alerts yet', ratio: totalAlerts ? reviewedAlerts / totalAlerts : 0 },
+      decisions: { label: 'Decisions tracked', value: String(ok.length), context: `${active} active`, ratio: ok.length ? active / ok.length : 0 },
+      conflicts: { label: 'Conflicts this month', value: String(conflicts), context: plural(reminders, 'reminder', 'reminders') },
     },
+    checklist: checklist({ decisions: ok.length, alertSeen: audit.some((e) => e.classification === 'CONTRADICTS' || e.classification === 'ALREADY_DECIDED'), reviewed: reviews.some((r) => CHOICES[r.choice]), agentUsed }),
     pressure, rows,
   };
+}
+
+// Getting started: each step is detected from real data. The agent step is optional but counts when done.
+export function checklist({ decisions, alertSeen, reviewed, agentUsed }) {
+  const steps = [
+    { id: 'installed', title: 'Installed', done: true, detail: 'Decision Guard is running on this site.' },
+    { id: 'decisions', title: decisions ? `Decisions found (${decisions})` : 'Add your first decision', done: decisions > 0, detail: decisions ? 'Real decisions replace the sample ones.' : 'Create a Confluence page with the label "decision".', howTemplate: !decisions },
+    { id: 'alert', title: 'First alert seen', done: alertSeen, detail: 'Create a Jira ticket that goes against a decision.' },
+    { id: 'review', title: 'Review an alert', done: reviewed, detail: 'Open a flagged ticket and click Mark reviewed.' },
+    { id: 'agent', title: 'Try the Rovo agent or a coding agent', done: agentUsed, optional: true, detail: "Ask Rovo: 'Is it OK if we…'" },
+  ];
+  const done = steps.filter((x) => x.done).length;
+  return { steps, done, total: steps.length, progress: `${done} of ${steps.length} done`, showAtTop: done < 3 };
 }
