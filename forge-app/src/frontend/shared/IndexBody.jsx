@@ -2,20 +2,19 @@
 // UI Kit components only. Everything per decision is already filtered to what this viewer can open;
 // ticket chips are drawn only for tickets one batched Jira search, run as the viewer, returned.
 import React, { useState, useEffect } from 'react';
-import { Text, Heading, Button, ButtonGroup, Stack, Inline, Box, Link, Image, Textfield, DynamicTable, CodeBlock, DonutChart, SectionMessage, xcss } from '@forge/react';
+import { Text, Heading, Button, ButtonGroup, Stack, Inline, Box, Link, Image, Textfield, DynamicTable, CodeBlock, SectionMessage, xcss } from '@forge/react';
 import { invoke, requestJira } from '@forge/bridge';
 import { readableTime } from '../../../../src/check/freshness.js';
 import { visibleMarks } from '../../../../src/check/overview.js';
 
-const panel = xcss({ borderColor: 'color.border', borderStyle: 'solid', borderWidth: 'border.width', borderRadius: 'border.radius.200', padding: 'space.200' });
-const card = { borderColor: 'color.border', borderStyle: 'solid', borderWidth: 'border.width', borderRadius: 'border.radius.200', padding: 'space.200' };
+const panel = xcss({ borderColor: 'color.border', borderStyle: 'solid', borderWidth: 'border.width', borderRadius: 'border.radius.300', padding: 'space.300' });
+const card = { borderColor: 'color.border', borderStyle: 'solid', borderWidth: 'border.width', borderRadius: 'border.radius.300', padding: 'space.300' };
 const wide = xcss({ ...card, width: '64%' });
 const narrow = xcss({ ...card, width: '36%' });
 const statCard = xcss({ ...card, width: '25%' });
-const rowBox = xcss({ borderColor: 'color.border', borderStyle: 'solid', borderWidth: 'border.width', borderRadius: 'border.radius', padding: 'space.150' });
+const rowBox = xcss({ borderColor: 'color.border', borderStyle: 'solid', borderWidth: 'border.width', borderRadius: 'border.radius.200', padding: 'space.200' });
 const DOT = { red: 'color.background.accent.red.bolder', green: 'color.background.accent.green.bolder', purple: 'color.background.accent.purple.bolder', grey: 'color.background.accent.gray.bolder' };
 const dot = (c) => xcss({ width: 'size.100', height: 'size.100', borderRadius: 'border.radius.circle', backgroundColor: DOT[c] });
-const VERDICT_HEX = { Outdated: '#C9372C', 'Still valid': '#22A06B', 'Approved exception': '#8270DB', 'Not reviewed': '#B3B9C4' };
 
 const LABEL = { outdated: 'Outdated', followed: 'Still valid', exception: 'Approved exception', notReviewed: 'Not reviewed yet' };
 const BY_LABEL = { Outdated: 'outdated', 'Still valid': 'followed', 'Approved exception': 'exception', 'Not reviewed': 'notReviewed' };
@@ -129,17 +128,40 @@ const Overview = ({ s }) => {
 };
 
 // The chart's own legend names each category with its count, e.g. "Outdated (2)".
+const VERDICT_BG = { Outdated: 'color.background.accent.red.bolder', 'Still valid': 'color.background.accent.green.bolder', 'Approved exception': 'color.background.accent.purple.bolder', 'Not reviewed': 'color.background.accent.gray.subtle' };
+const barTrack = xcss({ backgroundColor: 'color.background.neutral', borderRadius: 'border.radius', height: '16px', width: '100%' });
+const legendDot = (bg) => xcss({ backgroundColor: bg, borderRadius: 'border.radius', width: '12px', height: '12px' });
+
+// Styled like Atlassian's own usage page: big "N of M" on the right, one stacked bar, a legend with counts.
 const Reviewers = ({ s }) => {
   const c = Object.fromEntries(s.health.donut.map((d) => [BY_LABEL[d.label], d.value]));
   const n = KEYS.reduce((a, k) => a + c[k], 0);
-  const parts = s.health.donut.filter((d) => d.value > 0).map((d) => ({ name: `${d.label} (${d.value})`, value: d.value, base: d.label }));
-  const say = !n ? 'No alerts in the last 30 days, so there is nothing to review yet. When a ticket is flagged, reviewers choose a verdict on it.'
+  const reviewed = n - c.notReviewed;
+  const parts = s.health.donut.filter((d) => d.value > 0);
+  const say = !n ? 'No alerts in the last 30 days, so there is nothing to review yet.'
     : c.outdated ? `${c.outdated} of ${n} alerts were judged out of date. Those decisions may need updating.`
-    : c.notReviewed === n ? `None of the ${n} alerts has been reviewed yet. Open a flagged ticket and choose a verdict.` : 'No alert has been judged out of date.';
+    : c.notReviewed === n ? 'None of these alerts has been reviewed yet. Open a flagged ticket and choose a verdict.' : 'No alert has been judged out of date.';
   return (
-    <Stack space="space.200">
-      <Text>{say}</Text>
-      {parts.length > 0 && <Inline alignInline="center"><DonutChart data={parts} colorAccessor="name" valueAccessor="value" labelAccessor="name" colorPalette={parts.map((d) => ({ key: d.name, value: VERDICT_HEX[d.base] }))} showBorder={false} hideMenu height={240} width={220} /></Inline>}
+    <Stack space="space.300">
+      <Inline spread="space-between" alignBlock="start">
+        <Stack space="space.050">
+          <Heading size="small">What reviewers said</Heading>
+          <Muted>Alerts in the last 30 days</Muted>
+        </Stack>
+        <Heading size="large">{n ? `${reviewed} of ${n}` : '0'}</Heading>
+      </Inline>
+      <Box xcss={barTrack}>
+        <Inline space="space.0">{parts.map((d) => <Box key={d.label} xcss={xcss({ backgroundColor: VERDICT_BG[d.label], height: '16px', width: `${(d.value / n) * 100}%` })} />)}</Inline>
+      </Box>
+      <Stack space="space.100">
+        {s.health.donut.map((d) => (
+          <Inline key={d.label} spread="space-between" alignBlock="center">
+            <Inline space="space.100" alignBlock="center"><Box xcss={legendDot(VERDICT_BG[d.label])} /><Text weight="medium">{d.label}</Text></Inline>
+            <Text weight="bold">{String(d.value)}</Text>
+          </Inline>
+        ))}
+      </Stack>
+      <Muted>{say}</Muted>
     </Stack>
   );
 };
@@ -231,7 +253,6 @@ export const IndexBody = () => {
             </Box>
             <Box xcss={narrow}>
               <Stack space="space.150">
-                <Heading size="small">What reviewers said</Heading>
                 <Reviewers s={s} />
               </Stack>
             </Box>
