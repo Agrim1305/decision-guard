@@ -11,7 +11,8 @@ import { timed } from '../../../src/check/timing.js';
 import { buildRecord, failedRecord, isStale, pageKey, PARSER_VERSION, DECISION_LABEL, REBUILD_RETRY_MS, REBUILD_STALE_MS } from '../../../src/indexer/record.js';
 import { visiblePages, isAdminResponse } from '../../../src/indexer/visibility.js';
 import { listAudit, listReviews } from './review-store.js';
-import { revisitList, onlyVisible, nextDecisionNumber, draftReplacement } from '../../../src/check/revisit.js';
+import { nextDecisionNumber, draftReplacement } from '../../../src/check/revisit.js';
+import { overview } from '../../../src/check/overview.js';
 import { runBatch, syncResult, ensureIndexedWith } from '../../../src/indexer/rebuild.js';
 import { VersionMap } from '../../../src/indexer/versions.js';
 
@@ -228,13 +229,15 @@ export async function isSiteAdmin() {
 export async function indexView() {
   const [status, visible, isAdmin, audit, reviews] = await Promise.all([indexStatus(), visibleDecisionPageIds(), isSiteAdmin(), listAudit(), listReviews()]);
   const { records, ...rest } = status;
-  const pageIdOf = new Map(records.filter((r) => r.decision).map((r) => [r.decision.id, r.pageId]));
   const byId = new Map(records.filter((r) => r.decision).map((r) => [r.decision.id, r.decision]));
   const next = nextDecisionNumber([...byId.keys()]);
   const today = new Date().toISOString().slice(0, 10);
-  const revisit = onlyVisible(revisitList({ audit, reviews }), pageIdOf, visible).map((item) => ({
+  const ov = overview({ records, visibleIds: visible, audit, reviews });
+  const revisit = ov.revisit.map((item) => ({
     id: item.id, sentence: item.sentence, highlight: item.highlight,
     ...(item.highlight && { draft: draftReplacement({ decision: byId.get(item.id), item, nextNumber: next, today }) }),
   }));
-  return { ...rest, ...visiblePages(rest.pages, visible), isAdmin, revisit };
+  const { pages, ...status2 } = rest;
+  const shown = visiblePages(pages, visible);
+  return { ...status2, hidden: shown.hidden, unchecked: shown.unchecked, isAdmin, revisit, tiles: ov.tiles, chart: ov.chart, rows: ov.rows };
 }

@@ -53,6 +53,8 @@ test('summary: field names kept, labels and dates are plain', () => {
   assert.equal(niceDate(''), '');
   assert.equal(alertLabel('CONTRADICTS'), 'Goes against a team decision');
   assert.equal(alertLabel('ALREADY_DECIDED'), 'Already decided');
+  assert.equal(alertLabel('CONTRADICTS', true), 'Goes against a sample decision');
+  assert.equal(alertLabel('ALREADY_DECIDED', true), 'Already decided');
   assert.equal(summarize({ classification: 'CONTRADICTS', rule: 'rejected-option', evidence: 'x', decision: { id: 'D', chosen: 'A', owner: 'Unknown' } }), 'This work goes against a team decision. The team chose A. Check with the decision owner before starting.');
   assert.ok(RECEIPT_VERSION >= 6, 'cached receipts from before the summary must not be reused');
 });
@@ -202,4 +204,39 @@ test('the agent prompt: summary first, validate_decision flow, never claims to p
   assert.match(m, /Never invent options, reasons, owners or dates/);
   assert.match(m, /- Turn this meeting note into a decision/);
   assert.match(m, /key: validate-decision\n\s+name: validate_decision\n\s+function: validate-decision-fn\n\s+actionVerb: GET/);
+});
+
+// ---- index page overview ----
+import { overview } from '../src/check/overview.js';
+const rec = (n, over = {}) => ({ pageId: `p${n}`, title: `DEC-${n}: t`, url: `https://x/${n}`, status: 'ok', indexedAt: 1, decision: { id: `DEC-${n}`, status: 'ACTIVE', owner: 'Ann' }, ...over });
+const recs = [rec(1), rec(2), rec(3), rec(4, { status: 'malformed', error: 'Chosen is missing', decision: undefined })];
+const audit4 = [aud('V-1', 'DEC-1', 1), aud('V-2', 'DEC-1', 2), aud('V-3', 'DEC-2', 3), aud('V-4', 'DEC-3', 4), aud('V-5', 'DEC-1', 45), aud('V-6', 'DEC-2', 1, { classification: 'NO_MATCH' }), aud('V-7', 'DEC-2', 1, { classification: 'ALREADY_DECIDED' })];
+const rvs = [{ key: 'review:V-1:DEC-1', choice: 'outdated', at: now - 86400000 }, { key: 'review:V-2:DEC-1', choice: 'outdated', at: now - 86400000 }, { key: 'review:V-3:DEC-2', choice: 'followed', at: now - 40 * 86400000 }, { key: 'review:V-4:DEC-3', choice: 'exception', at: now - 86400000 }];
+
+test('overview: tile counts, per-decision alerts, chart order and table rows', () => {
+  const o = overview({ records: recs, visibleIds: new Set(['p1', 'p2', 'p3', 'p4']), audit: audit4, reviews: rvs, now });
+  assert.deepEqual(o.tiles, { decisions: 3, alerts: 5, reviewed: 3, needRevisiting: 1 });
+  assert.deepEqual(o.chart, [{ decision: 'DEC-1', alerts: 2 }, { decision: 'DEC-2', alerts: 2 }, { decision: 'DEC-3', alerts: 1 }].sort((a, b) => b.alerts - a.alerts));
+  const r = o.rows.find((x) => x.pageId === 'p4');
+  assert.equal(r.status, 'malformed'); assert.equal(r.error, 'Chosen is missing'); assert.equal(r.alerts, null);
+  assert.equal(o.rows.find((x) => x.pageId === 'p1').alerts, 2);
+});
+
+test('overview: a decision page the viewer cannot open contributes no row, alert, review or chart bar; a failed search shows nothing', () => {
+  const o = overview({ records: recs, visibleIds: new Set(['p2', 'p3']), audit: audit4, reviews: rvs, now });
+  assert.deepEqual(o.rows.map((x) => x.pageId), ['p2', 'p3']);
+  assert.deepEqual(o.chart.map((x) => x.decision).sort(), ['DEC-2', 'DEC-3']);
+  assert.equal(o.tiles.reviewed, 1);
+  assert.equal(o.tiles.needRevisiting, 0);
+  assert.deepEqual(o.revisit.map((x) => x.id).sort(), ['DEC-2', 'DEC-3']);
+  const none = overview({ records: recs, visibleIds: null, audit: audit4, reviews: rvs, now });
+  assert.deepEqual([none.rows, none.chart, none.revisit], [[], [], []]);
+  assert.deepEqual(none.tiles, { decisions: 3, alerts: 0, reviewed: 0, needRevisiting: 0 });
+});
+
+test('overview: chart keeps the top 8 only', () => {
+  const many = Array.from({ length: 10 }, (_, i) => rec(i + 1));
+  const a = many.map((r, i) => aud(`V-${i}`, r.decision.id, 1));
+  const o = overview({ records: many, visibleIds: new Set(many.map((r) => r.pageId)), audit: a, reviews: [], now });
+  assert.equal(o.chart.length, 8);
 });
