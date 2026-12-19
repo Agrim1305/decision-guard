@@ -7,7 +7,8 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (f) => readFileSync(join(root, f), 'utf8');
-const readme = read('README.md');
+// The README quotes a summary; the full figures live in the docs it links to. All are checked.
+const readme = ['README.md', 'docs/EVALUATION.md', 'docs/SECURITY.md', 'docs/USAGE.md', 'ARCHITECTURE.md'].map(read).join('\n');
 const log = read('eval/HOLDOUT_LOG.md');
 const results = read('eval/RESULTS.md');
 
