@@ -207,36 +207,61 @@ test('the agent prompt: summary first, validate_decision flow, never claims to p
 });
 
 // ---- index page overview ----
-import { overview } from '../src/check/overview.js';
-const rec = (n, over = {}) => ({ pageId: `p${n}`, title: `DEC-${n}: t`, url: `https://x/${n}`, status: 'ok', indexedAt: 1, decision: { id: `DEC-${n}`, status: 'ACTIVE', owner: 'Ann' }, ...over });
-const recs = [rec(1), rec(2), rec(3), rec(4, { status: 'malformed', error: 'Chosen is missing', decision: undefined })];
+import { overview, signalOf } from '../src/check/overview.js';
+const rec = (n, over = {}) => ({ pageId: `p${n}`, title: `DEC-${n}: t${n}`, url: `https://x/${n}`, status: 'ok', indexedAt: 1, decision: { id: `DEC-${n}`, title: `t${n}`, status: 'ACTIVE', owner: 'Ann' }, ...over });
+const recs = [rec(1), rec(2), rec(3, { decision: { id: 'DEC-3', title: 't3', status: 'SUPERSEDED', owner: 'Bo' } }), rec(4, { status: 'malformed', error: 'Chosen is missing', decision: undefined })];
 const audit4 = [aud('V-1', 'DEC-1', 1), aud('V-2', 'DEC-1', 2), aud('V-3', 'DEC-2', 3), aud('V-4', 'DEC-3', 4), aud('V-5', 'DEC-1', 45), aud('V-6', 'DEC-2', 1, { classification: 'NO_MATCH' }), aud('V-7', 'DEC-2', 1, { classification: 'ALREADY_DECIDED' })];
-const rvs = [{ key: 'review:V-1:DEC-1', choice: 'outdated', at: now - 86400000 }, { key: 'review:V-2:DEC-1', choice: 'outdated', at: now - 86400000 }, { key: 'review:V-3:DEC-2', choice: 'followed', at: now - 40 * 86400000 }, { key: 'review:V-4:DEC-3', choice: 'exception', at: now - 86400000 }];
+const rvs = [{ key: 'review:V-1:DEC-1', choice: 'outdated' }, { key: 'review:V-2:DEC-1', choice: 'outdated' }, { key: 'review:V-3:DEC-2', choice: 'followed' }, { key: 'review:V-4:DEC-3', choice: 'exception' }];
+const all = new Set(['p1', 'p2', 'p3', 'p4']);
 
-test('overview: tile counts, per-decision alerts, chart order and table rows', () => {
-  const o = overview({ records: recs, visibleIds: new Set(['p1', 'p2', 'p3', 'p4']), audit: audit4, reviews: rvs, now });
-  assert.deepEqual(o.tiles, { decisions: 3, alerts: 5, reviewed: 3, needRevisiting: 1 });
-  assert.deepEqual(o.chart, [{ decision: 'DEC-1', alerts: 2 }, { decision: 'DEC-2', alerts: 2 }, { decision: 'DEC-3', alerts: 1 }].sort((a, b) => b.alerts - a.alerts));
-  const r = o.rows.find((x) => x.pageId === 'p4');
-  assert.equal(r.status, 'malformed'); assert.equal(r.error, 'Chosen is missing'); assert.equal(r.alerts, null);
-  assert.equal(o.rows.find((x) => x.pageId === 'p1').alerts, 2);
+test('overview: signal rules', () => {
+  assert.equal(signalOf(5, 2), 'Revisit');
+  assert.equal(signalOf(1, 1), 'Watch');
+  assert.equal(signalOf(3, 0), 'Watch');
+  assert.equal(signalOf(0, 1), null);
 });
 
-test('overview: a decision page the viewer cannot open contributes no row, alert, review or chart bar; a failed search shows nothing', () => {
+test('overview: insight headline names the decisions that need attention, or says none are under pressure', () => {
+  const o = overview({ records: recs, visibleIds: all, audit: audit4, reviews: rvs, now });
+  assert.equal(o.insight.tone, 'warning');
+  assert.equal(o.insight.title, '1 decision needs attention');
+  assert.deepEqual(o.insight.lines, [{ id: 'DEC-1', text: "DEC-1 t1: challenged 2 times this month, 2 of 2 reviewers say it's outdated." }]);
+  const calm = overview({ records: recs, visibleIds: all, audit: audit4, reviews: [], now });
+  assert.deepEqual([calm.insight.tone, calm.insight.title, calm.insight.lines], ['success', 'No decisions are under pressure right now.', []]);
+});
+
+test('overview: tile values and context lines (conflicts and reminders, reviewed share, active count)', () => {
+  const o = overview({ records: recs, visibleIds: all, audit: audit4, reviews: rvs, now });
+  assert.deepEqual(o.tiles.decisions, { value: 3, context: '2 active' });
+  assert.deepEqual(o.tiles.alerts, { value: 5, context: '4 conflicts · 1 reminder' });
+  assert.deepEqual(o.tiles.reviewed, { value: '80%', context: '4 of 5 alerts' });
+  assert.deepEqual(o.tiles.attention, { value: 1, context: 'to revisit', warning: true });
+  const none = overview({ records: recs, visibleIds: all, audit: [], reviews: [], now });
+  assert.deepEqual(none.tiles.reviewed, { value: '0%', context: 'no alerts yet' });
+  assert.deepEqual(none.tiles.attention, { value: 0, context: 'nothing to do', warning: false });
+});
+
+test('overview: under-pressure rows carry outcomes and signal; Watch rows have no draft signal; order is Revisit first', () => {
+  const o = overview({ records: recs, visibleIds: all, audit: audit4, reviews: rvs, now });
+  assert.deepEqual(o.pressure.map((p) => [p.id, p.signal, p.conflicts]), [['DEC-1', 'Revisit', 2], ['DEC-2', 'Watch', 1], ['DEC-3', 'Watch', 1]]);
+  assert.equal(o.pressure[0].outcomes, '2 outdated');
+  assert.equal(o.pressure[1].outcomes, '1 still valid');
+  assert.deepEqual(o.pressure[0].reviews, { outdated: 2, exception: 0, followed: 0, notReviewed: 0 });
+});
+
+test('overview: all-decisions rows sorted by conflicts then title, sentence-case status, malformed shows its reason', () => {
+  const o = overview({ records: recs, visibleIds: all, audit: audit4, reviews: rvs, now });
+  assert.deepEqual(o.rows.map((r) => [r.pageId, r.statusLabel, r.conflicts, r.reminders]), [['p1', 'Active', 2, 0], ['p2', 'Active', 1, 1], ['p3', 'Superseded', 1, 0], ['p4', 'Needs fixing', null, null]]);
+  assert.equal(o.rows[3].error, 'Chosen is missing');
+});
+
+test('overview: a decision page the viewer cannot open contributes no row, alert, review, signal or headline; a failed search shows nothing', () => {
   const o = overview({ records: recs, visibleIds: new Set(['p2', 'p3']), audit: audit4, reviews: rvs, now });
   assert.deepEqual(o.rows.map((x) => x.pageId), ['p2', 'p3']);
-  assert.deepEqual(o.chart.map((x) => x.decision).sort(), ['DEC-2', 'DEC-3']);
-  assert.equal(o.tiles.reviewed, 1);
-  assert.equal(o.tiles.needRevisiting, 0);
-  assert.deepEqual(o.revisit.map((x) => x.id).sort(), ['DEC-2', 'DEC-3']);
+  assert.deepEqual(o.pressure.map((x) => x.id), ['DEC-2', 'DEC-3']);
+  assert.equal(o.insight.tone, 'success');
+  assert.deepEqual(o.tiles.alerts, { value: 3, context: '2 conflicts · 1 reminder' });
   const none = overview({ records: recs, visibleIds: null, audit: audit4, reviews: rvs, now });
-  assert.deepEqual([none.rows, none.chart, none.revisit], [[], [], []]);
-  assert.deepEqual(none.tiles, { decisions: 3, alerts: 0, reviewed: 0, needRevisiting: 0 });
-});
-
-test('overview: chart keeps the top 8 only', () => {
-  const many = Array.from({ length: 10 }, (_, i) => rec(i + 1));
-  const a = many.map((r, i) => aud(`V-${i}`, r.decision.id, 1));
-  const o = overview({ records: many, visibleIds: new Set(many.map((r) => r.pageId)), audit: a, reviews: [], now });
-  assert.equal(o.chart.length, 8);
+  assert.deepEqual([none.rows, none.pressure, none.insight.lines], [[], [], []]);
+  assert.equal(none.tiles.alerts.value, 0);
 });

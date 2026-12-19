@@ -233,11 +233,13 @@ export async function indexView() {
   const next = nextDecisionNumber([...byId.keys()]);
   const today = new Date().toISOString().slice(0, 10);
   const ov = overview({ records, visibleIds: visible, audit, reviews });
-  const revisit = ov.revisit.map((item) => ({
-    id: item.id, sentence: item.sentence, highlight: item.highlight,
-    ...(item.highlight && { draft: draftReplacement({ decision: byId.get(item.id), item, nextNumber: next, today }) }),
+  const pressure = ov.pressure.map(({ tickets, options, ...p }) => ({
+    ...p,
+    ...(p.signal === 'Revisit' && { draft: draftReplacement({ decision: byId.get(p.id), item: { challenges: p.conflicts, tickets, options, reviews: p.reviews }, nextNumber: next, today }) }),
   }));
+  const drafts = new Map(pressure.filter((p) => p.draft).map((p) => [p.id, p.draft]));
+  const insight = { ...ov.insight, lines: ov.insight.lines.map((l) => ({ ...l, draft: drafts.get(l.id) })) };
   const { pages, ...status2 } = rest;
   const shown = visiblePages(pages, visible);
-  return { ...status2, hidden: shown.hidden, unchecked: shown.unchecked, isAdmin, revisit, tiles: ov.tiles, chart: ov.chart, rows: ov.rows };
+  return { ...status2, hidden: shown.hidden, unchecked: shown.unchecked, isAdmin, insight, tiles: ov.tiles, pressure, rows: ov.rows };
 }
