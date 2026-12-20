@@ -2,6 +2,8 @@
 
 **Decision memory for teams and their AI agents.**
 
+**[Watch the 5-minute demo](https://youtu.be/cWsFVzMR4FQ)**
+
 ![Decision Guard index page in Jira: four headline numbers, the decisions under pressure with the tickets that challenged them, and what reviewers said](docs/img/index-light.png)
 
 | A Jira ticket that goes against a decision | A ticket that is related but fine |
@@ -75,6 +77,7 @@ Precision stays high on wording the rules have not seen, because an uncertain ma
 - It matches words, not meaning, so paraphrases with no shared identifying words are missed (7 of 15 blind conflicts). Embeddings are the next step.
 - Decisions follow a template; the Rovo agent drafts it from a meeting note.
 - Alerts are advisory: people and agents can ignore a receipt.
+- Agents should send a short, one-sentence plan; long padded plans can dilute matching.
 - Tested to about 6,300 decisions before a cold start hits the 25 s UI limit; the chunked-index fix is designed, not built.
 
 All limits, with the evidence for each: [docs/EVALUATION.md](docs/EVALUATION.md#limits).
