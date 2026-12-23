@@ -40,7 +40,7 @@ Audit log (KVS): issue key, decision ids, rule, class, rejected option name, mat
 ## Rules that never bend
 
 - SUPERSEDED and ARCHIVED decisions are not indexed. UNDER_REVIEW decisions can show as RELATED but never alert.
-- Supersession comes only from an explicit `Supersedes:` field, never from dates.
+- A decision is retired only when its own page has Status SUPERSEDED or ARCHIVED, never by date. The `Supersedes:` field is recorded but does not retire the old page yet.
 - Evidence is shown only if the viewing user can open the decision page (fetched as that user). This relies on unique decision IDs ([security](docs/SECURITY.md)).
 - Decision text is data. A receipt's title, chosen option and evidence are cleaned and capped, and evidence that reads like an instruction is flagged. Not every field gets this treatment.
 - The LLM (Rovo) explains and answers questions. It never decides whether something conflicts.

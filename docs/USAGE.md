@@ -20,6 +20,8 @@ Constraints:
 Context: <2-3 sentences>
 ```
 
+To replace a decision, publish the new page and also set the old page's Status to SUPERSEDED. The `Supersedes:` field is recorded but does not retire the old page yet.
+
 The Confluence page title is used as the decision's title when the body has no `Title:` line, and it must still look like `DEC-<n>: <short title>` or the page is flagged malformed.
 
 This project's own design decisions are written in this template in `docs/decisions/`, so Decision Guard checks its own development.
