@@ -14,16 +14,17 @@ Jira issues and Confluence pages through Forge's API, and writes only to Forge s
 |---|---|---|
 | `page:<pageId>` | One record per page labelled `decision`: page id, title, URL, version, and the **parsed template fields**: decision id and title, status, **Owner (free text, as typed on the page)**, date, component, scope, excludes, aliases, chosen option, rejected options with reasons, constraints, context. The full page body is not kept. A failed or malformed page keeps an error message of up to 300 characters. | No expiry. Kept until the page is deleted, trashed or unlabelled, then removed by the next hourly reconcile (an unlabel or edit is picked up sooner by the page event). |
 | `check:<issueId>` | Cache of the last check for an issue: a SHA-256 hash of (matcher version, index generation, ticket text), and the receipt: classification, rule, the matched decision (id, title, **owner**, date, chosen option, link), evidence text taken from the decision, **the matched terms, which are words from the ticket**, and candidate scores. | 30 days (TTL). After a decision is removed the entry is no longer served, but it stays in storage until the TTL ends. |
-| `audit:<time>:<key>` | Issue key (for example `VOX-1`), or `mcp:` plus the first 12 hex characters of a SHA-256 of the checked text; time, classification, decision id, rule, candidate scores, matcher version. Used for the drift signal. | 90 days (TTL). Sample-mode checks are not audited. |
+| `audit:<time>:<key>` | Issue key (for example `VOX-1`), or `mcp:` plus the first 12 hex characters of a SHA-256 of the checked text; time, classification, decision id, rule, the name of the rejected option if one was proposed (text from the decision page), candidate scores, matcher version. Used for the drift signal and the index page. | 90 days (TTL). Sample-mode checks are not audited. |
+| `review:<issueKey>:<decisionId>` | Written when someone chooses **Mark reviewed**: the reviewer's **Atlassian account ID**, the choice (still valid, approved exception or looks outdated) and the time. One entry per ticket and decision; a new choice replaces it. | No expiry. Removed by **Undo** or by uninstalling. |
 | `meta:used` | One timestamp: the first time an agent tool was called (for the Getting started checklist). | Written once. |
 | `meta:index`, `meta:rebuild`, `meta:sync`, `meta:vmap:<n>` | Index generation and mode, rebuild progress (cursor, counts, timestamps), last sync time and error text (up to 200 characters), and the version map (decision page id, page version, status). | Overwritten in place. |
 | `seen:<run>:<n>`, `lock:*` | Page ids seen by a rebuild run, and short-lived locks that stop duplicate runs. No page content. | Expire on their own (seen ids after 7 days, locks after 1 hour). |
 
 ## What is not stored
 
-- **No Atlassian account IDs, email addresses or display names.** The code never reads or persists the identity
-  of the user who views a panel or calls a tool. The panel and tools run as the viewing user only to enforce
-  permissions (see below).
+- **No email addresses or display names.** The only identity the app stores is the reviewer's account ID in
+  `review:` entries. Viewing a panel or calling a tool stores no identity. The panel and tools run as the viewing
+  user to enforce permissions (see below). Reviewer names are shown by Jira's user component.
 - **No ticket text.** Ticket text is read to run a check, held in memory, and not persisted. Two traces of it
   remain: the hash above (the cache entry and the MCP audit key), and the few matched words in the cached
   receipt (for example "self-hosted", "Whisper").

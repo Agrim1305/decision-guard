@@ -33,7 +33,7 @@ Surfaces (all call the same engine)
    • rovo:agent actions → Rovo chat
    • Jira issue panel → people
    ▼
-Audit log (KVS): issue key, decision ids, rule, class, matcher version, time. No ticket text.
+Audit log (KVS): issue key, decision ids, rule, class, rejected option name, matcher version, time. No ticket text.
    → drift signal: 3+ contradictions of one decision in 30 days = suggest owner review
 ```
 
