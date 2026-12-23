@@ -105,6 +105,7 @@ Grouped by what they affect. Each has a named next step; none is hidden.
 - Direction (toward or away from an option) comes from cue words, so a plan that restates the chosen option beside away-style words can raise a false `reverses-chosen` alert (self-check case 2), and `redecide` can fire on "compare" (B25) or a single weak shared term. That is why reminders never block.
 
 **Evaluation**
+- Every evaluation ticket is one line, but the Jira panel checks the summary and description together. Cue words anywhere in that text count: "document" can hide an alert, "remove" can hide one or cause a false one, and "compare" can raise a false reminder.
 - The sets are small (61 labelled tickets plus 30 blind), and the holdout shares its author with the rules. The blind set is now spent and the holdout partly spent. No engine change was made after the blind run, so measuring any fix needs a new blind set.
 - The scale figures are synthetic, and their storage timings are estimated from the app's own logs on a 15-record install, so they are a lower bound.
 

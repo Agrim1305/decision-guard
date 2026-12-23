@@ -77,6 +77,7 @@ Precision stays high on wording the rules have not seen, because an uncertain ma
 - Decisions follow a template; the Rovo agent drafts it from a meeting note.
 - Alerts are advisory: people and agents can ignore a receipt.
 - Agents should send a short, one-sentence plan; long padded plans can dilute matching.
+- The evaluation used one-line tickets. In a long description, ordinary words such as "document", "remove" or "compare" can hide an alert or cause a false one.
 - A cold start is estimated to hit the 25 s UI limit at about 6,300 decisions. This is extrapolated from synthetic benchmarks, not tested at that size. The chunked-index fix is designed, not built.
 
 All limits, with the evidence for each: [docs/EVALUATION.md](docs/EVALUATION.md#limits).
