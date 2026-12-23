@@ -30,7 +30,7 @@
 3. **Add your own decision:** copy the [decision template](docs/USAGE.md#decision-template) into a Confluence page and give it the label `decision`. Real decisions replace the samples automatically.
 4. **Connect a coding agent over MCP:** an admin turns on `check_change` and `search_decisions` under *Apps > Sites > your site > Connected apps > Decision Guard > Enable tools*, then add the server as described in [Use it from a coding agent](docs/USAGE.md#use-it-from-a-coding-agent-mcp).
 5. **Rovo agent:** needs a Rovo-enabled site, such as a Forge demo site. Ask it "Does *switch STT to self-hosted Whisper* conflict with a decision?" or "Turn this meeting note into a decision".
-6. **Mark a conflict reviewed:** on an alert, choose *Mark reviewed*. Decisions that keep being challenged show up under *Needs attention* on the index page, with a *Draft replacement* button.
+6. **Mark a conflict reviewed:** on an alert, choose *Mark reviewed*. Decisions challenged in the last 30 days show up under *Needs attention* on the index page. When 2 or more reviews in that time say *looks outdated*, the decision also gets a *Draft replacement* button.
 
 ## How it works
 
@@ -55,7 +55,7 @@ How the matching works, rule by rule: [ARCHITECTURE.md](ARCHITECTURE.md#matching
 
 - **Plain-English alerts.** Every alert opens with one sentence built from the decision's own fields, for example: "This work goes against a team decision. On 28 Aug 2026 the team chose Deepgram streaming API instead of Self-hosted Whisper (GPU cost and 2 to 3 second latency in our tests). Priya N. made this call, so check with them before starting." The Jira panel, the MCP tools and the Rovo agent share one helper, and MCP output carries it as `summary`. Sample mode says "sample decision".
 - **Mark reviewed.** One stored choice per ticket and decision (still valid, approved exception, looks outdated) with who and when, shown with the Jira user component. A reviewed alert collapses to a grey line with Undo.
-- **Needs attention.** The index page ranks decisions by challenges in the last 30 days, with review counts. At two or more "looks outdated" reviews it offers copyable replacement text (next DEC number, `Supersedes`, Status ACTIVE). Nothing is written to Confluence. Rows follow the same permission filter as the index table.
+- **Needs attention.** The index page ranks decisions by challenges in the last 30 days, with review counts. At two or more "looks outdated" reviews in the last 30 days it offers copyable replacement text (next DEC number, `Supersedes`, Status ACTIVE). Nothing is written to Confluence. Rows follow the same permission filter as the index table.
 - **Turn a note into a decision.** The Rovo agent drafts the template from a note and runs the read-only `validate_decision` action, which uses the engine's own parser and lists what is missing in plain English. You publish the page yourself.
 
 The app is read-only and shows each person only the decisions they can open in Confluence: [docs/SECURITY.md](docs/SECURITY.md).

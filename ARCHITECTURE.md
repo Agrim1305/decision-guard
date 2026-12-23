@@ -1,7 +1,7 @@
 # Architecture
 
 **Catch decision conflicts before they become code.**
-One engine, two surfaces: AI agents over MCP and Rovo, and people in Jira.
+One engine, three surfaces: Jira, Rovo and MCP.
 
 ## Request flow
 
@@ -34,7 +34,7 @@ Surfaces (all call the same engine)
    • Jira issue panel → people
    ▼
 Audit log (KVS): issue key, decision ids, rule, class, rejected option name, matcher version, time. No ticket text.
-   → drift signal: 3+ contradictions of one decision in 30 days = suggest owner review
+   → drift signals: see below
 ```
 
 ## Rules that never bend
@@ -80,8 +80,13 @@ Confluence page labelled "decision" ─ created/updated event ─▶ indexer (pa
    ▶ audit log (no ticket text) ▶ drift signal
 ```
 
-One engine, two surfaces: the same receipt reaches a coding agent and a person.
+One engine, three surfaces: the same receipt reaches Jira, Rovo and MCP.
 
-**Drift signal.** If a decision has been contradicted by 3 or more distinct issues or checks in 30 days,
-the receipt adds "This decision has been contradicted N times in 30 days. Owner review suggested." It is
-computed from the audit log, one count per issue, with no extra UI and no notifications.
+**Drift signals.** There are two, and they use different inputs.
+
+- **Note on the receipt.** When 3 or more distinct issues or checks have contradicted a decision in the last
+  30 days, the receipt adds "This decision has been contradicted N times in 30 days. Owner review suggested."
+  It comes from the audit log, one count per issue or check, with no notifications.
+- **Draft replacement on the index page.** When 2 or more reviews in the last 30 days say the decision looks
+  outdated, the index page offers copyable replacement text. It comes from **Mark reviewed** entries, one per
+  ticket and decision. Nothing is written to Confluence.
