@@ -58,7 +58,7 @@ How the matching works, rule by rule: [ARCHITECTURE.md](ARCHITECTURE.md#matching
 - **Needs attention.** The index page ranks decisions by challenges in the last 30 days, with review counts. At two or more "looks outdated" reviews in the last 30 days it offers copyable replacement text (next DEC number, `Supersedes`, Status ACTIVE). Nothing is written to Confluence. Rows follow the same permission filter as the index table.
 - **Turn a note into a decision.** The Rovo agent drafts the template from a note and runs the read-only `validate_decision` action, which uses the engine's own parser and lists what is missing in plain English. You publish the page yourself.
 
-The app is read-only and shows each person only the decisions they can open in Confluence: [docs/SECURITY.md](docs/SECURITY.md).
+The app is read-only and shows each person only the decisions they can open in Confluence, as long as decision IDs are unique: [docs/SECURITY.md](docs/SECURITY.md).
 
 ## Results
 

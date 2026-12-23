@@ -49,6 +49,7 @@ admins (the Administer Jira permission), checked on the server.
 The index is built with the app's identity, which can read more than any one user. Before a decision's details
 (title, owner, evidence) are shown to anyone, the app fetches that decision page as the requesting user. If that
 fails for any reason, only "A restricted decision may apply" is shown. Cached results go through the same check on every view.
+The check finds the page by decision ID, so it relies on every decision ID being unique (see [docs/SECURITY.md](docs/SECURITY.md)).
 
 ## Logs
 
