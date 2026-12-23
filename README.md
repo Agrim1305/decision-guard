@@ -62,13 +62,12 @@ The app is read-only and shows each person only the decisions they can open in C
 
 ## Results
 
-Measured on tickets written before or apart from the rules, each set run once ([full evaluation](docs/EVALUATION.md)):
+Measured on tickets written before or apart from the rules. The figures come from the first run of each set; `npm run eval` re-runs the holdout in CI, and those later runs are for reference only ([full evaluation](docs/EVALUATION.md)):
 
 | set | alert precision | alert recall | false-positive rate | retrieval recall@3 |
 |---|---|---|---|---|
 | Blind set: written by a different AI from the decision pages only, run once | 0.80 (8 of 10) | 0.53 (8 of 15) | 0.07 (1 of 15) | 1.00 |
 | Holdout run 1: written by the rules' author before the matcher existed, first run, untouched | 0.91 (10 of 11) | 0.77 (10 of 13) | 0.14 (1 of 7) | 1.00 |
-|---|---|---|---|---|---|---|
 
 Precision stays high on wording the rules have not seen, because an uncertain match stays quiet instead of alerting. Recall drops, and every miss is published.
 
@@ -78,7 +77,7 @@ Precision stays high on wording the rules have not seen, because an uncertain ma
 - Decisions follow a template; the Rovo agent drafts it from a meeting note.
 - Alerts are advisory: people and agents can ignore a receipt.
 - Agents should send a short, one-sentence plan; long padded plans can dilute matching.
-- Tested to about 6,300 decisions before a cold start hits the 25 s UI limit; the chunked-index fix is designed, not built.
+- A cold start is estimated to hit the 25 s UI limit at about 6,300 decisions. This is extrapolated from synthetic benchmarks, not tested at that size. The chunked-index fix is designed, not built.
 
 All limits, with the evidence for each: [docs/EVALUATION.md](docs/EVALUATION.md#limits).
 

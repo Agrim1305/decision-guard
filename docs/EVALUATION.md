@@ -4,7 +4,7 @@ The full results, trade-offs, scale numbers and every known limit. The README qu
 
 ## Evaluation
 
-Two runs, each the first and only run of its set (`eval/HOLDOUT_LOG.md`). The raw fractions are the result:
+Two runs, each the first run of its set (`eval/HOLDOUT_LOG.md`). The blind set has been run once. `npm run eval` re-runs the holdout in CI, and those later runs are for reference only. The raw fractions are the result:
 
 | set | alert precision | alert recall | false-positive rate | retrieval recall@3 |
 |---|---|---|---|---|
@@ -111,4 +111,4 @@ Grouped by what they affect. Each has a named next step; none is hidden.
 **Product**
 - Decisions must follow the template; free-form notes go through the Rovo agent's drafting first.
 - Alerts are advisory: a person or an agent can ignore a receipt.
-- Loading the index on a cold start breaks the 25 s UI limit at about 6,300 decisions; the fix (a pre-built index in chunks) is named in [eval/BENCHMARK.md](../eval/BENCHMARK.md). One site per install, no notifications.
+- Loading the index on a cold start is estimated to break the 25 s UI limit at about 6,300 decisions; the fix (a pre-built index in chunks) is named in [eval/BENCHMARK.md](../eval/BENCHMARK.md). One site per install, no notifications.
